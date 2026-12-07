@@ -23,12 +23,13 @@ jobs:
           cache: gradle
 
       - name: Decode signing keystore (if configured)
-        if: ${{ secrets.SAKINAH_KEYSTORE_BASE64 != '' }}
         env:
           SAKINAH_KEYSTORE_BASE64: ${{ secrets.SAKINAH_KEYSTORE_BASE64 }}
         run: |
-          echo "$SAKINAH_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sakinah-release.jks"
-          echo "SAKINAH_KEYSTORE_PATH=$RUNNER_TEMP/sakinah-release.jks" >> "$GITHUB_ENV"
+          if [ -n "$SAKINAH_KEYSTORE_BASE64" ]; then
+            echo "$SAKINAH_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sakinah-release.jks"
+            echo "SAKINAH_KEYSTORE_PATH=$RUNNER_TEMP/sakinah-release.jks" >> "$GITHUB_ENV"
+          fi
 
       - name: Run unit tests & build release APK
         env:
