@@ -182,7 +182,7 @@ fun SakinahApp(
 
     // Quietly pre-warm the offline Quran corpus and check GitHub Releases for app updates
     LaunchedEffect(appContext) {
-        QuranRepository.preload(appContext)
+        runCatching { QuranRepository.preload(appContext) }
         AppUpdateManager.cleanup(appContext)
         availableUpdate = AppUpdateManager.checkForUpdate()
     }

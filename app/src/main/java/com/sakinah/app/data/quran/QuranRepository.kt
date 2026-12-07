@@ -92,10 +92,26 @@ class QuranRepository(private val context: Context) {
         val juzEntries: List<QuranJuzEntry>
     )
 
-    private fun parseOfflineCorpus(): ParsedOfflineCorpus {
-        val jsonText = appContext.assets.open("quran_offline.json.gz").use { raw ->
-            GZIPInputStream(raw, 16 * 1024).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    /**
+     * Reads a JSON asset whether AGP stripped/decompressed its `.gz` suffix during APK packaging
+     * or left it gzipped on disk (e.g., `quran_offline.json` vs `quran_offline.json.gz`).
+     */
+    private fun openJsonAsset(baseName: String): String {
+        val raw = runCatching { appContext.assets.open(baseName) }
+            .getOrElse { appContext.assets.open("$baseName.gz") }
+        return java.io.PushbackInputStream(raw, 2).use { pb ->
+            val b0 = pb.read()
+            val b1 = pb.read()
+            if (b1 != -1) pb.unread(b1)
+            if (b0 != -1) pb.unread(b0)
+            val isGzip = (b0 == 0x1F && b1 == 0x8B)
+            val stream = if (isGzip) GZIPInputStream(pb, 16 * 1024) else pb
+            stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         }
+    }
+
+    private fun parseOfflineCorpus(): ParsedOfflineCorpus {
+        val jsonText = openJsonAsset("quran_offline.json")
         val root = JSONObject(jsonText)
         val bismillah = root.optString("b", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
         val surahsArr = root.getJSONArray("s")
@@ -187,9 +203,7 @@ class QuranRepository(private val context: Context) {
     private fun parseMushafLines(): Map<Int, List<MushafLine>> {
         val mushafLinesByPage = HashMap<Int, List<MushafLine>>(604)
         runCatching {
-            val linesJson = appContext.assets.open("quran_mushaf_lines.json.gz").use { raw ->
-                GZIPInputStream(raw, 16 * 1024).bufferedReader(Charsets.UTF_8).use { it.readText() }
-            }
+            val linesJson = openJsonAsset("quran_mushaf_lines.json")
             val pagesObj = JSONObject(linesJson)
             for (p in 1..604) {
                 val pArr = pagesObj.optJSONArray(p.toString()) ?: continue
@@ -214,9 +228,7 @@ class QuranRepository(private val context: Context) {
     private fun parseQcfLines(): Map<Int, List<QcfLine>> {
         val qcfLinesByPage = HashMap<Int, List<QcfLine>>(604)
         runCatching {
-            val qcfJson = appContext.assets.open("quran_qcf_v1.json.gz").use { raw ->
-                GZIPInputStream(raw, 16 * 1024).bufferedReader(Charsets.UTF_8).use { it.readText() }
-            }
+            val qcfJson = openJsonAsset("quran_qcf_v1.json")
             val qcfObj = JSONObject(qcfJson)
             for (p in 1..604) {
                 val pArr = qcfObj.optJSONArray(p.toString()) ?: continue

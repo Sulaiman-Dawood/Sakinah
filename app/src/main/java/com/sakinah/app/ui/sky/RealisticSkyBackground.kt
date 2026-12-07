@@ -83,8 +83,16 @@ fun RealisticSkyBackground(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val agslShader = remember {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching { RuntimeShader(REALISTIC_SKY_AGSL) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && agslShader != null) {
             AgslSkyLayer(
+                shader = agslShader,
                 moment = effectiveMoment,
                 elapsedTimeProvider = { elapsedTimeState.floatValue },
                 scrollParallaxPx = scrollParallaxPx,
@@ -132,14 +140,14 @@ fun RealisticSkyBackground(
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun AgslSkyLayer(
+    shader: RuntimeShader,
     moment: SkyMomentState,
     elapsedTimeProvider: () -> Float,
     scrollParallaxPx: Float,
     scrimAlpha: Float,
     modifier: Modifier = Modifier
 ) {
-    // Allocate RuntimeShader & ShaderBrush once per composition — zero allocations in the draw loop
-    val shader = remember { RuntimeShader(REALISTIC_SKY_AGSL) }
+    // Reuse pre-validated RuntimeShader & ShaderBrush — zero allocations in the draw loop
     val brush = remember(shader) { ShaderBrush(shader) }
 
     val latestMoment = androidx.compose.runtime.rememberUpdatedState(moment)
@@ -699,7 +707,7 @@ half4 main(float2 fragCoord) {
     float3 deepSkyTint = mix(zenithCol * 0.78, float3(0.06, 0.20, 0.42), 0.38);
     color = mix(color, deepSkyTint, brightMask * heroZone * 0.54);
 
-    float topBottomVig = smoothstep(0.80, 1.0, uv.y) * 0.16 + smoothstep(0.22, 0.0, uv.y) * 0.18;
+    float topBottomVig = smoothstep(0.80, 1.0, uv.y) * 0.16 + (1.0 - smoothstep(0.0, 0.22, uv.y)) * 0.18;
     color *= (1.0 - topBottomVig);
     color = mix(color, float3(0.02, 0.04, 0.08), uScrimAlpha);
 
