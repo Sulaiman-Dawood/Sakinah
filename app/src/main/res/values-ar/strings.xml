@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">سكينة</string>
+    <string name="widget_next_prayer_label">الصلاة القادمة</string>
+    <string name="widget_next_prayer_desc">عداد حي للصلاة القادمة مع التاريخ الهجري</string>
+    <string name="widget_schedule_label">مواقيت الصلاة</string>
+    <string name="widget_schedule_desc">جميع صلوات اليوم مع تمييز الصلاة القادمة</string>
+    <string name="widget_all_prayers_label">جميع الصلوات والنوافل</string>
+    <string name="widget_all_prayers_desc">جدول كامل للصلوات المفروضة والنوافل: الضحى وثلث الليل ومنتصفه والقيام والوتر</string>
+    <string name="widget_daily_dua_label">دعاء اليوم</string>
+    <string name="widget_daily_dua_desc">دعاء مأثور يتجدد يومياً عند منتصف الليل</string>
+    <string name="widget_quran_label">الختمة</string>
+    <string name="widget_quran_desc">ورد الختمة اليومي، متابعة المسار، والتقدم الكلي</string>
+    <string name="widget_tasbeeh_label">عداد التسبيح</string>
+    <string name="widget_tasbeeh_desc">سبّح مباشرة من الشاشة الرئيسية بلمسة واحدة</string>
+</resources>

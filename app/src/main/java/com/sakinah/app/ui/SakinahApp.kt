@@ -1,0 +1,1422 @@
+package com.sakinah.app.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sakinah.app.data.preferences.QuranPreferencesRepository
+import com.sakinah.app.data.quran.MushafFontCache
+import com.sakinah.app.data.quran.QuranRepository
+import com.sakinah.app.data.update.AppUpdateInfo
+import com.sakinah.app.data.update.AppUpdateManager
+import com.sakinah.app.domain.model.AppLanguage
+import com.sakinah.app.domain.model.DuaRuqyahCatalog
+import com.sakinah.app.domain.model.QuranProgressState
+import com.sakinah.app.domain.model.QuranReciterCatalog
+import com.sakinah.app.domain.model.SkyCondition
+import com.sakinah.app.domain.prayer.HijriDateFormatter
+import com.sakinah.app.ui.components.AppUpdateDialog
+import com.sakinah.app.ui.components.AthkarPage
+import com.sakinah.app.ui.components.MorePage
+import com.sakinah.app.ui.components.MoreSubPage
+import com.sakinah.app.ui.components.PrayerScheduleCard
+import com.sakinah.app.ui.components.QuranPage
+import com.sakinah.app.ui.components.SakinahGlassCard
+import com.sakinah.app.ui.components.SakinahIcons
+import com.sakinah.app.ui.components.SettingsPage
+import com.sakinah.app.ui.components.WelcomeOnboardingScreen
+import com.sakinah.app.ui.sheets.CitiesSheet
+import com.sakinah.app.ui.sky.RealisticSkyBackground
+import com.sakinah.app.ui.theme.DimensionTokens
+import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.SakinahLocalization
+import java.util.Locale
+
+private enum class SakinahPage {
+    HOME,
+    ATHKAR,
+    QURAN,
+    MORE,
+    SETTINGS
+}
+
+@Composable
+fun SakinahApp(
+    viewModel: SakinahViewModel,
+    onRequestLocationPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    permissionRefreshTrigger: Int = 0,
+    widgetDestination: String? = null,
+    widgetDestinationTrigger: Int = 0
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
+    val quranPrefsRepo = remember(appContext) { QuranPreferencesRepository(appContext) }
+    val quranProgress by quranPrefsRepo.progressFlow.collectAsStateWithLifecycle(
+        initialValue = QuranProgressState()
+    )
+
+    var activePage by remember { mutableStateOf(SakinahPage.HOME) }
+    var showCitiesSheet by remember { mutableStateOf(false) }
+    var viewingTomorrow by remember { mutableStateOf(false) }
+    var scrollToLocationTrigger by remember { mutableIntStateOf(0) }
+    var openAlarmsTrigger by remember { mutableIntStateOf(0) }
+    var quranDistractionFree by remember { mutableStateOf(false) }
+
+    // Cross-tab deep-link triggers
+    var moreTargetSubPage by remember { mutableStateOf(MoreSubPage.NONE) }
+    var moreSubPageTrigger by remember { mutableIntStateOf(0) }
+    var athkarTargetCollectionId by remember { mutableStateOf<String?>(null) }
+    var athkarCollectionTrigger by remember { mutableIntStateOf(0) }
+    var openMushafTrigger by remember { mutableIntStateOf(0) }
+    var openKhatmahTrigger by remember { mutableIntStateOf(0) }
+    var openRecitersTrigger by remember { mutableIntStateOf(0) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var checkingForUpdates by remember { mutableStateOf(false) }
+    var updateCheckNote by remember { mutableStateOf<String?>(null) }
+    val appScope = rememberCoroutineScope()
+
+    fun navigateToMoreSubPage(target: MoreSubPage) {
+        moreTargetSubPage = target
+        moreSubPageTrigger += 1
+        activePage = SakinahPage.MORE
+    }
+
+    fun navigateToAthkarCollection(collectionId: String) {
+        athkarTargetCollectionId = collectionId
+        athkarCollectionTrigger += 1
+        activePage = SakinahPage.ATHKAR
+    }
+
+    LaunchedEffect(widgetDestinationTrigger, widgetDestination) {
+        if (widgetDestinationTrigger > 0 && widgetDestination != null) {
+            when (widgetDestination) {
+                com.sakinah.app.widget.SakinahWidgetUpdater.DEST_HOME -> {
+                    activePage = SakinahPage.HOME
+                }
+                com.sakinah.app.widget.SakinahWidgetUpdater.DEST_DUA -> {
+                    navigateToMoreSubPage(MoreSubPage.DUA)
+                }
+                com.sakinah.app.widget.SakinahWidgetUpdater.DEST_TASBEEH -> {
+                    navigateToMoreSubPage(MoreSubPage.ROSARY)
+                }
+                com.sakinah.app.widget.SakinahWidgetUpdater.DEST_QURAN_MUSHAF -> {
+                    openMushafTrigger += 1
+                    activePage = SakinahPage.QURAN
+                }
+                com.sakinah.app.widget.SakinahWidgetUpdater.DEST_KHATMAH -> {
+                    openKhatmahTrigger += 1
+                    activePage = SakinahPage.QURAN
+                }
+            }
+        }
+    }
+
+    // Quietly pre-warm the offline Quran corpus and check GitHub Releases for app updates
+    LaunchedEffect(appContext) {
+        QuranRepository.preload(appContext)
+        AppUpdateManager.cleanup(appContext)
+        availableUpdate = AppUpdateManager.checkForUpdate()
+    }
+
+    LaunchedEffect(appContext, quranProgress.lastPage) {
+        MushafFontCache.prefetchWindow(appContext, quranProgress.lastPage.coerceIn(1, 604), this)
+    }
+
+    LaunchedEffect(state.settings.showTomorrowPrayers) {
+        if (!state.settings.showTomorrowPrayers) {
+            viewingTomorrow = false
+        }
+    }
+
+    LaunchedEffect(activePage) {
+        if (activePage != SakinahPage.QURAN) {
+            quranDistractionFree = false
+        }
+    }
+
+    val scrollOffsetPx by remember {
+        derivedStateOf {
+            if (activePage == SakinahPage.HOME && listState.firstVisibleItemIndex == 0) {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                0f
+            }
+        }
+    }
+
+    val isRaining = state.skyMoment.skyCondition == SkyCondition.RAIN
+    val lang = state.settings.language
+    val arNums = state.settings.useArabicNumerals
+    val layoutDirection = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val upcomingEvents = remember(state.now.toLocalDate(), state.settings.hijriDayOffset) {
+        HijriDateFormatter.upcomingEvents(state.now.toLocalDate(), state.settings.hijriDayOffset)
+    }
+    val dailyDua = remember(state.now.toLocalDate()) {
+        DuaRuqyahCatalog.dailyDuaFor(state.now.toLocalDate())
+    }
+
+    val showOnboarding = settingsLoaded && !state.settings.onboardingCompleted
+
+    // Wrap entire foreground app tree in LayoutDirection.Rtl when Arabic is selected so everything flips RTL
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 1. UNCHANGED ultra-realistic GPU AGSL RuntimeShader living sky background
+            RealisticSkyBackground(
+                skyMoment = state.skyMoment,
+                palette = state.palette,
+                scrollParallaxPx = scrollOffsetPx,
+                scrimAlpha = 0.08f,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // 2. First-launch Welcome & Permissions onboarding, or main app pages
+            if (showOnboarding) {
+                WelcomeOnboardingScreen(
+                    language = lang,
+                    persistentNotificationEnabled = state.settings.persistentNotificationEnabled,
+                    isRaining = isRaining,
+                    permissionRefreshTrigger = permissionRefreshTrigger,
+                    onSelectLanguage = viewModel::setLanguage,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    onTogglePersistentNotification = { enabled ->
+                        if (enabled) onRequestNotificationPermission()
+                        viewModel.setPersistentNotificationEnabled(enabled)
+                    },
+                    onFinish = viewModel::completeOnboarding
+                )
+            } else if (settingsLoaded) Crossfade(
+                targetState = activePage,
+                label = "sakinah_page_crossfade",
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (page) {
+                    SakinahPage.HOME -> {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                        ) {
+                            val density = LocalDensity.current
+                            val viewportHeightPx = with(density) { maxHeight.toPx() }
+                            val topPadPx = with(density) { 34.dp.toPx() }
+                            val itemGapPx = with(density) { 20.dp.toPx() }
+                            var aboveFoldHeightPx by remember { mutableIntStateOf(0) }
+
+                            // Extra spacer needed at scroll == 0 so Quick Access sits cleanly
+                            // below the bottom edge (never peeking behind the floating nav bar).
+                            val extraGapPx = if (aboveFoldHeightPx > 0) {
+                                (viewportHeightPx - topPadPx - itemGapPx - aboveFoldHeightPx).coerceAtLeast(0f)
+                            } else {
+                                with(density) { 96.dp.toPx() }
+                            }
+                            val extraGapDp = with(density) { extraGapPx.toDp() }
+
+                            // Smoothly collapse the extra gap as the user scrolls down (and restore
+                            // it when scrolling back up) using placement-phase offset so both visuals
+                            // and touch targets stay aligned with zero scroll jitter.
+                            val scrollPx by remember {
+                                derivedStateOf {
+                                    if (listState.firstVisibleItemIndex > 0) 10_000f
+                                    else listState.firstVisibleItemScrollOffset.toFloat()
+                                }
+                            }
+                            val collapseRangePx = (extraGapPx * 1.4f).coerceAtLeast(with(density) { 120.dp.toPx() })
+                            val pullUpPx = if (extraGapPx <= 0f) 0f else {
+                                val t = (scrollPx / collapseRangePx).coerceIn(0f, 1f)
+                                val eased = t * t * (3f - 2f * t)
+                                extraGapPx * eased
+                            }
+                            val belowFoldModifier = Modifier
+                                .fillMaxWidth()
+                                .offset { IntOffset(0, -pullUpPx.roundToInt()) }
+
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(
+                                    top = 34.dp,
+                                    bottom = (128.dp - extraGapDp).coerceAtLeast(24.dp),
+                                    start = 18.dp,
+                                    end = 18.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(20.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                item(key = "above_the_fold") {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .onSizeChanged { aboveFoldHeightPx = it.height }
+                                        ) {
+                                            MinimalPrayerHero(
+                                                state = state,
+                                                onOpenLocationSettings = {
+                                                    activePage = SakinahPage.SETTINGS
+                                                    scrollToLocationTrigger += 1
+                                                }
+                                            )
+
+                                            HorizontalDivider(
+                                                thickness = 1.dp,
+                                                color = DimensionTokens.HairlineDivider
+                                            )
+
+                                            PrayerScheduleCard(
+                                                schedule = if (viewingTomorrow) state.tomorrowSchedule else state.schedule,
+                                                now = state.now,
+                                                isnaSchedule = if (viewingTomorrow) state.tomorrowIsnaSchedule else state.isnaSchedule,
+                                                activeInfo = state.activePrayer,
+                                                language = lang,
+                                                use24HourFormat = state.settings.use24HourFormat,
+                                                useArabicNumerals = arNums,
+                                                notificationsEnabled = state.settings.notificationsEnabled,
+                                                enabledAlerts = state.settings.enabledPrayerAlerts,
+                                                isRaining = isRaining,
+                                                showTomorrowToggle = state.settings.showTomorrowPrayers,
+                                                viewingTomorrow = viewingTomorrow,
+                                                onSelectTomorrow = { viewingTomorrow = it },
+                                                showSupererogatory = state.settings.showSupererogatoryPrayers,
+                                                onToggleAlert = { prayer ->
+                                                    onRequestNotificationPermission()
+                                                    viewModel.togglePrayerAlert(prayer)
+                                                }
+                                            )
+                                        }
+                                        if (extraGapDp > 0.dp) {
+                                            Spacer(modifier = Modifier.height(extraGapDp))
+                                        }
+                                    }
+                                }
+
+                                item(key = "quick_access") {
+                                    Box(modifier = belowFoldModifier) {
+                                        HomeQuickAccessSection(
+                                            language = lang,
+                                            isRaining = isRaining,
+                                            onOpenQibla = { navigateToMoreSubPage(MoreSubPage.QIBLA) },
+                                            onOpenRuqyah = { navigateToMoreSubPage(MoreSubPage.RUQYAH) },
+                                            onOpenDua = { navigateToMoreSubPage(MoreSubPage.DUA) },
+                                            onOpenTasbeeh = { navigateToMoreSubPage(MoreSubPage.ROSARY) },
+                                            onOpenMosques = { navigateToMoreSubPage(MoreSubPage.NEARBY_MOSQUES) }
+                                        )
+                                    }
+                                }
+
+                                if (quranProgress.hasSavedPosition) {
+                                    val savedSurah = quranProgress.savedPositionSurah!!
+                                    val savedAyah = quranProgress.savedPositionAyah!!
+                                    item(key = "continue_reading") {
+                                        Box(modifier = belowFoldModifier) {
+                                            HomeContinueReadingSection(
+                                                savedSurah = savedSurah,
+                                                savedAyah = savedAyah,
+                                                language = lang,
+                                                useArabicNumerals = arNums,
+                                                isRaining = isRaining,
+                                                onOpenMushaf = {
+                                                    openMushafTrigger += 1
+                                                    activePage = SakinahPage.QURAN
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item(key = "home_reciters") {
+                                    val currentReciter = remember(quranProgress.selectedReciterId) {
+                                        QuranReciterCatalog.byId(quranProgress.selectedReciterId)
+                                    }
+                                    Box(modifier = belowFoldModifier) {
+                                        HomeRecitersSection(
+                                            reciterName = if (lang == AppLanguage.ARABIC) currentReciter.arabicName else currentReciter.englishName,
+                                            language = lang,
+                                            isRaining = isRaining,
+                                            onOpenReciters = {
+                                                openRecitersTrigger += 1
+                                                activePage = SakinahPage.QURAN
+                                            }
+                                        )
+                                    }
+                                }
+
+                                item(key = "home_athkar") {
+                                    Box(modifier = belowFoldModifier) {
+                                        HomeAthkarQuickSection(
+                                            language = lang,
+                                            isRaining = isRaining,
+                                            onOpenMorning = { navigateToAthkarCollection("morning") },
+                                            onOpenEvening = { navigateToAthkarCollection("evening") },
+                                            onOpenSleep = { navigateToAthkarCollection("sleep") }
+                                        )
+                                    }
+                                }
+
+                                item(key = "daily_dua") {
+                                    Box(modifier = belowFoldModifier) {
+                                        HomeDailyDuaSection(
+                                            dua = dailyDua,
+                                            language = lang,
+                                            isRaining = isRaining,
+                                            onOpenDua = { navigateToMoreSubPage(MoreSubPage.DUA) }
+                                        )
+                                    }
+                                }
+
+                                item(key = "home_events") {
+                                    Box(modifier = belowFoldModifier) {
+                                        HomeIslamicEventsSection(
+                                            events = upcomingEvents.take(3),
+                                            language = lang,
+                                            useArabicNumerals = arNums,
+                                            isRaining = isRaining,
+                                            onViewAll = { navigateToMoreSubPage(MoreSubPage.EVENTS) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SakinahPage.ATHKAR -> {
+                        AthkarPage(
+                            settings = state.settings,
+                            isRaining = isRaining,
+                            openCollectionIdRequest = athkarTargetCollectionId,
+                            openCollectionTrigger = athkarCollectionTrigger
+                        )
+                    }
+
+                    SakinahPage.QURAN -> {
+                        val isNight = state.now.isBefore(state.schedule.fajr) || !state.now.isBefore(state.schedule.maghrib)
+                        QuranPage(
+                            settings = state.settings,
+                            schedule = state.schedule,
+                            todayDate = state.now.toLocalDate(),
+                            isNightTime = isNight,
+                            isRaining = isRaining,
+                            onDistractionFreeChange = { quranDistractionFree = it },
+                            onEnsureMasterNotifications = {
+                                onRequestNotificationPermission()
+                                viewModel.setNotificationsEnabled(true)
+                            },
+                            onUpdateAlarmPreferences = { transform ->
+                                onRequestNotificationPermission()
+                                viewModel.updateAlarmPreferences(transform)
+                            },
+                            openMushafTrigger = openMushafTrigger,
+                            openKhatmahTrigger = openKhatmahTrigger,
+                            openRecitersTrigger = openRecitersTrigger
+                        )
+                    }
+
+                    SakinahPage.MORE -> {
+                        MorePage(
+                            settings = state.settings,
+                            schedule = state.schedule,
+                            activePrayer = state.activePrayer,
+                            skyPhase = state.skyMoment.phase,
+                            quranProgress = quranProgress,
+                            hijriDate = state.hijriDate,
+                            qiblaInfo = state.qiblaInfo,
+                            compassAzimuthFlow = viewModel.compassAzimuth,
+                            todayDate = state.now.toLocalDate(),
+                            isRaining = isRaining,
+                            onSelectWidgetStyle = viewModel::setWidgetStyle,
+                            targetSubPage = moreTargetSubPage,
+                            targetSubPageTrigger = moreSubPageTrigger,
+                            onOpenSleepAthkar = { navigateToAthkarCollection("sleep") }
+                        )
+                    }
+
+                    SakinahPage.SETTINGS -> {
+                        SettingsPage(
+                            settings = state.settings,
+                            schedule = state.schedule,
+                            hijriDate = state.hijriDate,
+                            todayDate = state.now.toLocalDate(),
+                            isRaining = isRaining,
+                            scrollToLocationTrigger = scrollToLocationTrigger,
+                            openNotificationsTrigger = openAlarmsTrigger,
+                            onSelectLanguage = viewModel::setLanguage,
+                            onToggleArabicNumerals = viewModel::setUseArabicNumerals,
+                            onToggle24Hour = viewModel::setUse24HourFormat,
+                            onToggleHijriDate = viewModel::setShowHijriDate,
+                            onSetHijriOffset = viewModel::setHijriDayOffset,
+                            onToggleTomorrowPrayers = viewModel::setShowTomorrowPrayers,
+                            onToggleSupererogatory = viewModel::setShowSupererogatoryPrayers,
+                            onToggleAutoLocation = { enabled ->
+                                if (enabled) onRequestLocationPermission()
+                                viewModel.setAutoLocationEnabled(enabled)
+                            },
+                            onOpenCities = { showCitiesSheet = true },
+                            onToggleMasterNotifications = { enabled ->
+                                if (enabled) onRequestNotificationPermission()
+                                viewModel.setNotificationsEnabled(enabled)
+                            },
+                            onUpdateAlarmPreferences = { transform ->
+                                onRequestNotificationPermission()
+                                viewModel.updateAlarmPreferences(transform)
+                            },
+                            onTogglePersistentNotification = { enabled ->
+                                if (enabled) onRequestNotificationPermission()
+                                viewModel.setPersistentNotificationEnabled(enabled)
+                            },
+                            onRequestNotificationPermission = onRequestNotificationPermission,
+                            permissionRefreshTrigger = permissionRefreshTrigger,
+                            onToggleAutoCalcMethod = viewModel::setAutoCalculationMethod,
+                            onSelectCalculationMethod = viewModel::setCalculationMethod,
+                            onToggleIsnaComparison = viewModel::setShowIsnaComparison,
+                            onSelectAsrMethod = viewModel::setAsrMethod,
+                            onSelectHighLatRule = viewModel::setHighLatitudeRule,
+                            onToggleDaylightSaving = viewModel::setDaylightSavingEnabled,
+                            onSetMinuteOffset = viewModel::setPrayerMinuteOffset,
+                            onResetAdjustmentDefaults = viewModel::resetPrayerAdjustmentDefaults,
+                            isCheckingForUpdates = checkingForUpdates,
+                            onCheckForUpdates = {
+                                if (!checkingForUpdates) {
+                                    checkingForUpdates = true
+                                    appScope.launch {
+                                        val update = AppUpdateManager.checkForUpdate()
+                                        checkingForUpdates = false
+                                        if (update != null) {
+                                            availableUpdate = update
+                                        } else {
+                                            val note = if (lang == AppLanguage.ARABIC) {
+                                                "أنت تستخدم أحدث إصدار"
+                                            } else {
+                                                "You're on the latest version"
+                                            }
+                                            updateCheckNote = note
+                                            delay(2600)
+                                            if (updateCheckNote == note) updateCheckNote = null
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            // 3. Transient status pill
+            val activeStatusMessage = state.statusMessage ?: updateCheckNote
+            AnimatedVisibility(
+                visible = activeStatusMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp)
+            ) {
+                activeStatusMessage?.let { msg ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
+                            .background(DimensionTokens.Graphite)
+                            .border(1.dp, DimensionTokens.HairlineStrong, RoundedCornerShape(DimensionTokens.RadiusPill))
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(msg, color = DimensionTokens.Bone, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            // 4. 5-Tab Dimension Floating Frosted Nav Bar (auto-hides during onboarding & Mushaf Distraction-Free Mode)
+            AnimatedVisibility(
+                visible = settingsLoaded && !showOnboarding && !quranDistractionFree,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                DimensionFloatingNavBar(
+                    language = lang,
+                    activePage = activePage,
+                    onSelectPage = { target ->
+                        if (target == SakinahPage.MORE && activePage == SakinahPage.MORE) {
+                            moreTargetSubPage = MoreSubPage.NONE
+                            moreSubPageTrigger += 1
+                        }
+                        activePage = target
+                    }
+                )
+            }
+        }
+
+        if (showCitiesSheet) {
+            CitiesSheet(
+                language = lang,
+                searchResults = state.searchResults,
+                isSearching = state.isSearchingCities,
+                onSearchQueryChange = viewModel::searchCities,
+                onSelectLocation = viewModel::selectLocation,
+                onDismiss = { showCitiesSheet = false }
+            )
+        }
+
+        availableUpdate?.let { update ->
+            if (!showOnboarding) {
+                AppUpdateDialog(
+                    info = update,
+                    isArabic = lang == AppLanguage.ARABIC,
+                    permissionRefreshTrigger = permissionRefreshTrigger,
+                    onDismiss = { availableUpdate = null }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalPrayerHero(
+    state: SakinahUiState,
+    onOpenLocationSettings: () -> Unit
+) {
+    val lang = state.settings.language
+    val arNums = state.settings.useArabicNumerals
+    val strings = SakinahLocalization.strings(lang)
+    val nextPrayer = state.activePrayer.nextPrayerName
+    val currentPhase = state.activePrayer.currentPhaseName
+    val windowProgress = state.activePrayer.currentWindowProgress.coerceIn(0f, 1f)
+    val heroTextShadow = remember {
+        Shadow(
+            color = Color(0x8A061120),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 11f
+        )
+    }
+    val heroDisplayShadow = remember {
+        Shadow(
+            color = Color(0x80061120),
+            offset = Offset(0f, 2.5f),
+            blurRadius = 18f
+        )
+    }
+    val heroStyle = LocalTextStyle.current.copy(shadow = heroTextShadow)
+    val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum", shadow = heroTextShadow)
+    val tnumDisplayStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum", shadow = heroDisplayShadow)
+
+    Column(
+        horizontalAlignment = Alignment.Start,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+    ) {
+        Text(
+            text = SakinahLocalization.formatPreciseLocation(
+                name = state.settings.selectedLocation.name,
+                country = state.settings.selectedLocation.country,
+                language = lang
+            ),
+            color = DimensionTokens.SnowWhite,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            style = heroStyle,
+            modifier = Modifier.clickable(onClick = onOpenLocationSettings)
+        )
+
+        Spacer(modifier = Modifier.height(3.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = SakinahLocalization.formatHijriShort(state.hijriDate, lang, arNums),
+                color = DimensionTokens.Bone,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = 0.2.sp,
+                style = heroStyle
+            )
+
+            Text(
+                text = "·",
+                color = DimensionTokens.Bone.copy(alpha = 0.72f),
+                fontSize = 12.5.sp,
+                style = heroStyle
+            )
+
+            Text(
+                text = SakinahLocalization.formatGregorianShort(state.now.toLocalDate(), lang, arNums),
+                color = DimensionTokens.Bone,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = 0.2.sp,
+                style = heroStyle
+            )
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        // Keep HH:MM:SS digits LTR even when whole screen is RTL
+        val countdownText = SakinahLocalization.digits(
+            input = formatCountdown(state.activePrayer.remainingMillis),
+            language = lang,
+            useArabicNumerals = arNums
+        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = countdownText,
+                color = DimensionTokens.SnowWhite,
+                fontFamily = InterDisplayFontFamily,
+                fontSize = 68.sp,
+                lineHeight = 68.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-2.4).sp,
+                style = tnumDisplayStyle
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val formattedNextTime = SakinahLocalization.formatTime(
+            time = state.activePrayer.nextPrayerTime,
+            use24Hour = state.settings.use24HourFormat,
+            language = lang,
+            useArabicNumerals = arNums
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "${strings.untilPrefix} ${nextPrayer.localizedName(lang)}",
+                color = DimensionTokens.SnowWhite,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-0.2).sp,
+                style = heroStyle
+            )
+            Text(
+                text = "·  $formattedNextTime",
+                color = DimensionTokens.SnowWhite,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                style = tnumStyle
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Prayer-window elapsed progress bar
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
+                    .background(Color(0x45061120))
+                    .background(Color.White.copy(alpha = 0.22f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(windowProgress.coerceAtLeast(0.03f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
+                        .background(DimensionTokens.SnowWhite)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = currentPhase.localizedName(lang),
+                    color = DimensionTokens.Bone,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = heroStyle
+                )
+                Text(
+                    text = nextPrayer.localizedName(lang),
+                    color = DimensionTokens.SnowWhite,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = heroStyle
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionHeader(
+    title: String,
+    actionText: String? = null,
+    onActionClick: (() -> Unit)? = null
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp)
+    ) {
+        Text(
+            text = title,
+            color = DimensionTokens.SnowWhite,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2).sp
+        )
+        if (actionText != null && onActionClick != null) {
+            Text(
+                text = actionText,
+                color = DimensionTokens.Bone,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onActionClick)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickAccessSection(
+    language: AppLanguage,
+    isRaining: Boolean,
+    onOpenQibla: () -> Unit,
+    onOpenRuqyah: () -> Unit,
+    onOpenDua: () -> Unit,
+    onOpenTasbeeh: () -> Unit,
+    onOpenMosques: () -> Unit
+) {
+    val isAr = language == AppLanguage.ARABIC
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeSectionHeader(title = if (isAr) "الوصول السريع" else "Quick Access")
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+        ) {
+            QuickAccessTile(
+                iconRes = SakinahIcons.Compass,
+                label = if (isAr) "القبلة" else "Qibla",
+                isRaining = isRaining,
+                onClick = onOpenQibla
+            )
+            QuickAccessTile(
+                iconRes = SakinahIcons.ShieldCheck,
+                label = if (isAr) "الرقية" else "Ruqyah",
+                isRaining = isRaining,
+                onClick = onOpenRuqyah
+            )
+            QuickAccessTile(
+                iconRes = SakinahIcons.HandsPraying,
+                label = if (isAr) "الأدعية" else "Dua",
+                isRaining = isRaining,
+                onClick = onOpenDua
+            )
+            QuickAccessTile(
+                iconRes = SakinahIcons.CirclesFour,
+                label = if (isAr) "التسبيح" else "Tasbeeh",
+                isRaining = isRaining,
+                onClick = onOpenTasbeeh
+            )
+            QuickAccessTile(
+                iconRes = SakinahIcons.Mosque,
+                label = if (isAr) "المساجد" else "Mosques",
+                isRaining = isRaining,
+                onClick = onOpenMosques
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickAccessTile(
+    @DrawableRes iconRes: Int,
+    label: String,
+    @Suppress("UNUSED_PARAMETER") isRaining: Boolean,
+    onClick: () -> Unit
+) {
+    val tileShape = RoundedCornerShape(16.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(72.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(62.dp)
+                .clip(tileShape)
+                .background(DimensionTokens.GlassCardBase)
+                .background(DimensionTokens.GlassCardFrosted)
+                .border(1.dp, DimensionTokens.HairlineBorder, tileShape)
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                tint = DimensionTokens.SnowWhite,
+                modifier = Modifier.size(23.dp)
+            )
+        }
+        Text(
+            text = label,
+            color = DimensionTokens.Bone,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun HomeContinueReadingSection(
+    savedSurah: Int,
+    savedAyah: Int,
+    language: AppLanguage,
+    useArabicNumerals: Boolean,
+    isRaining: Boolean,
+    onOpenMushaf: () -> Unit
+) {
+    val isAr = language == AppLanguage.ARABIC
+    val refText = SakinahLocalization.digits(
+        input = "$savedSurah:$savedAyah",
+        language = language,
+        useArabicNumerals = useArabicNumerals
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeSectionHeader(title = if (isAr) "متابعة القراءة" else "Continue Reading")
+        SakinahGlassCard(
+            isRaining = isRaining,
+            onClick = onOpenMushaf
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(12.dp))
+                ) {
+                    Icon(
+                        painter = painterResource(id = SakinahIcons.BookmarkSimpleFill),
+                        contentDescription = null,
+                        tint = DimensionTokens.SnowWhite,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isAr) "العودة إلى المصحف" else "Return to Mushaf",
+                        color = DimensionTokens.SnowWhite,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isAr) "المتابعة من الآية المحفوظة" else "Continue from saved ayah",
+                        color = DimensionTokens.Ash,
+                        fontSize = 12.5.sp
+                    )
+                }
+                Text(
+                    text = refText,
+                    color = DimensionTokens.Ash,
+                    fontSize = 13.sp,
+                    maxLines = 1
+                )
+                Icon(
+                    painter = painterResource(id = SakinahIcons.CaretRight),
+                    contentDescription = null,
+                    tint = DimensionTokens.Ash,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRecitersSection(
+    reciterName: String,
+    language: AppLanguage,
+    isRaining: Boolean,
+    onOpenReciters: () -> Unit
+) {
+    val isAr = language == AppLanguage.ARABIC
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeSectionHeader(title = if (isAr) "التلاوات الصوتية" else "Audio Recitations")
+        SakinahGlassCard(
+            isRaining = isRaining,
+            onClick = onOpenReciters
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(12.dp))
+                ) {
+                    Icon(
+                        painter = painterResource(id = SakinahIcons.Headphones),
+                        contentDescription = null,
+                        tint = DimensionTokens.SnowWhite,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isAr) "القرّاء" else "Reciters",
+                        color = DimensionTokens.SnowWhite,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = reciterName,
+                        color = DimensionTokens.Ash,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    painter = painterResource(id = SakinahIcons.CaretRight),
+                    contentDescription = null,
+                    tint = DimensionTokens.Ash,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeAthkarQuickSection(
+    language: AppLanguage,
+    @Suppress("UNUSED_PARAMETER") isRaining: Boolean,
+    onOpenMorning: () -> Unit,
+    onOpenEvening: () -> Unit,
+    onOpenSleep: () -> Unit
+) {
+    val isAr = language == AppLanguage.ARABIC
+    val cardShape = RoundedCornerShape(DimensionTokens.RadiusCard)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeSectionHeader(title = if (isAr) "الأذكار" else "Athkar")
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(DimensionTokens.GlassCardBase)
+                .background(DimensionTokens.GlassCardFrosted)
+                .border(1.dp, DimensionTokens.HairlineBorder, cardShape)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            HomeAthkarTextSegment(
+                label = if (isAr) "الصباح" else "Morning",
+                onClick = onOpenMorning,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(DimensionTokens.HairlineDivider)
+            )
+            HomeAthkarTextSegment(
+                label = if (isAr) "المساء" else "Evening",
+                onClick = onOpenEvening,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(DimensionTokens.HairlineDivider)
+            )
+            HomeAthkarTextSegment(
+                label = if (isAr) "النوم" else "Sleep",
+                onClick = onOpenSleep,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeAthkarTextSegment(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = DimensionTokens.SnowWhite,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun HomeDailyDuaSection(
+    dua: com.sakinah.app.domain.model.SupplicationEntry,
+    language: AppLanguage,
+    isRaining: Boolean,
+    onOpenDua: () -> Unit
+) {
+    val isAr = language == AppLanguage.ARABIC
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeSectionHeader(
+            title = if (isAr) "دعاء اليوم" else "Dua",
+            actionText = if (isAr) "عرض الكل" else "View All",
+            onActionClick = onOpenDua
+        )
+        SakinahGlassCard(
+            isRaining = isRaining,
+            onClick = onOpenDua
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = dua.arabicText,
+                        color = DimensionTokens.SnowWhite,
+                        fontSize = 20.sp,
+                        lineHeight = 34.sp,
+                        textAlign = TextAlign.Right,
+                        style = TextStyle(textDirection = TextDirection.Rtl),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = dua.localizedSource(language),
+                        color = DimensionTokens.Ash,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        painter = painterResource(id = SakinahIcons.CaretRight),
+                        contentDescription = null,
+                        tint = DimensionTokens.Ash,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeIslamicEventsSection(
+    events: List<HijriDateFormatter.IslamicEvent>,
+    language: AppLanguage,
+    useArabicNumerals: Boolean,
+    isRaining: Boolean,
+    onViewAll: () -> Unit
+) {
+    val isAr = language == AppLanguage.ARABIC
+    val strings = SakinahLocalization.strings(language)
+    val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeSectionHeader(
+            title = if (isAr) "المناسبات الإسلامية" else "Islamic Events",
+            actionText = if (isAr) "عرض الكل" else "View All",
+            onActionClick = onViewAll
+        )
+        SakinahGlassCard(
+            isRaining = isRaining,
+            onClick = onViewAll
+        ) {
+            events.forEachIndexed { idx, ev ->
+                val title = if (isAr) ev.titleAr else ev.titleEn
+                val hijriStr = SakinahLocalization.formatHijriShort(ev.hijriDateInfo, language, useArabicNumerals)
+                val gregStr = SakinahLocalization.formatGregorianShort(ev.gregorianDate, language, useArabicNumerals)
+                val remainingText = if (ev.daysRemaining == 0L) {
+                    strings.todayTab
+                } else {
+                    val countStr = SakinahLocalization.digits(ev.daysRemaining.toString(), language, useArabicNumerals)
+                    if (isAr) "بعد $countStr يوم" else "In $countStr ${if (ev.daysRemaining == 1L) "day" else "days"}"
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = title,
+                            color = DimensionTokens.SnowWhite,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "$hijriStr · $gregStr",
+                            color = DimensionTokens.Ash,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(DimensionTokens.RadiusPill))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = remainingText,
+                            color = DimensionTokens.Bone,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = tnumStyle
+                        )
+                    }
+                }
+                if (idx < events.lastIndex) {
+                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DimensionFloatingNavBar(
+    language: AppLanguage,
+    activePage: SakinahPage,
+    onSelectPage: (SakinahPage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isAr = language == AppLanguage.ARABIC
+    val strings = SakinahLocalization.strings(language)
+    val navShape = RoundedCornerShape(DimensionTokens.RadiusFloatingNav)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(navShape)
+                .background(DimensionTokens.FloatingNavSurface)
+                .border(1.dp, DimensionTokens.HairlineBorder, navShape)
+                .padding(horizontal = 6.dp, vertical = 7.dp)
+        ) {
+            StackedNavSlot(
+                label = if (isAr) "الرئيسية" else "Home",
+                iconRes = SakinahIcons.House,
+                selected = activePage == SakinahPage.HOME,
+                onClick = { onSelectPage(SakinahPage.HOME) },
+                modifier = Modifier.weight(1f)
+            )
+            StackedNavSlot(
+                label = strings.tabAthkar,
+                iconRes = SakinahIcons.FileText,
+                selected = activePage == SakinahPage.ATHKAR,
+                onClick = { onSelectPage(SakinahPage.ATHKAR) },
+                modifier = Modifier.weight(1f)
+            )
+            StackedNavSlot(
+                label = strings.tabQuran,
+                iconRes = SakinahIcons.BookOpenText,
+                selected = activePage == SakinahPage.QURAN,
+                onClick = { onSelectPage(SakinahPage.QURAN) },
+                modifier = Modifier.weight(1f)
+            )
+            StackedNavSlot(
+                label = strings.tabMore,
+                iconRes = SakinahIcons.SquaresFour,
+                selected = activePage == SakinahPage.MORE,
+                onClick = { onSelectPage(SakinahPage.MORE) },
+                modifier = Modifier.weight(1f)
+            )
+            StackedNavSlot(
+                label = strings.tabSettings,
+                iconRes = SakinahIcons.GearSix,
+                selected = activePage == SakinahPage.SETTINGS,
+                onClick = { onSelectPage(SakinahPage.SETTINGS) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StackedNavSlot(
+    label: String,
+    @DrawableRes iconRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .width(46.dp)
+                .height(30.dp)
+                .clip(pillShape)
+                .background(
+                    if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent
+                )
+                .border(
+                    width = if (selected) 1.dp else 0.dp,
+                    color = if (selected) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                    shape = pillShape
+                )
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                tint = if (selected) DimensionTokens.SnowWhite else DimensionTokens.Bone.copy(alpha = 0.68f),
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Text(
+            text = label,
+            color = if (selected) DimensionTokens.SnowWhite else DimensionTokens.Ash,
+            fontSize = 10.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+fun formatCountdown(remainingMillis: Long): String {
+    val totalSeconds = (remainingMillis / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+}

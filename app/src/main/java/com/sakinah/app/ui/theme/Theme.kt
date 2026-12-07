@@ -1,0 +1,192 @@
+package com.sakinah.app.ui.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sakinah.app.R
+
+/**
+ * Pure achromatic Dimension design system tokens adapted for Sakinah over the live atmospheric sky.
+ * Strictly monochromatic (#0a0a0a -> #161616 -> #ededed -> #ffffff) with crisp 1dp hairlines.
+ */
+object DimensionTokens {
+    val VoidCanvas = Color(0xFF0A0A0A)
+    val Graphite = Color(0xFF161616)
+    val FrostedGlassTint = Color(0xFFD4D4D4)
+    val InkBlack = Color(0xFF000000)
+    val SnowWhite = Color(0xFFFFFFFF)
+    val Bone = Color(0xFFEDEDED)
+    val Ash = Color(0xFFC2C2C2)
+    val Smoke = Color(0xFFB2B2B2)
+    val Slate = Color(0xFF686868)
+    val Hairline = Color(0xFFE5E5E5)
+
+    // Translucent glass panels layered over the live sky: crisp Void Canvas veil + subtle 8% #D4D4D4 frost
+    val GlassCardBase = Color(0x8C0A0A0A)
+    val GlassCardFrosted = FrostedGlassTint.copy(alpha = 0.08f)
+    val FloatingNavSurface = Color(0xCC161616)
+    val HairlineBorder = Hairline.copy(alpha = 0.22f)
+    val HairlineDivider = Hairline.copy(alpha = 0.14f)
+    val HairlineStrong = Hairline.copy(alpha = 0.36f)
+
+    // Radii
+    val RadiusIcon = 4.dp
+    val RadiusUi = 10.dp
+    val RadiusFloatingNav = 19.dp
+    val RadiusCard = 24.dp
+    val RadiusLargeCard = 40.dp
+    val RadiusPill = 9999.dp
+}
+
+/**
+ * Official bundled Inter typeface (offline, zero Play Services dependency).
+ * Android automatically pairs Inter for Latin/numerals with the system Arabic font for Arabic script.
+ */
+val InterFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
+)
+
+/**
+ * Display Inter font family for hero countdown & page headers.
+ */
+val InterDisplayFontFamily = FontFamily(
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
+)
+
+/**
+ * Official King Fahd Complex Uthmanic Script Hafs fallback font.
+ */
+val UthmanicHafsFontFamily = FontFamily(
+    Font(R.font.uthmanic_hafs, FontWeight.Normal)
+)
+
+/**
+ * Official calligraphic Surah title font (renders "001surah".."114surah" in LTR as authentic Surah calligraphy).
+ */
+val SurahNamesFontFamily = FontFamily(
+    Font(R.font.sura_names, FontWeight.Normal)
+)
+
+private val DimensionDarkColorScheme = darkColorScheme(
+    primary = DimensionTokens.SnowWhite,
+    onPrimary = DimensionTokens.Graphite,
+    secondary = DimensionTokens.Bone,
+    onSecondary = DimensionTokens.VoidCanvas,
+    background = DimensionTokens.VoidCanvas,
+    onBackground = DimensionTokens.Bone,
+    surface = DimensionTokens.Graphite,
+    onSurface = DimensionTokens.Bone,
+    surfaceVariant = DimensionTokens.Graphite,
+    onSurfaceVariant = DimensionTokens.Ash,
+    outline = DimensionTokens.HairlineBorder
+)
+
+// Dimension weight-500 anti-bold editorial typography scale powered by Inter 4.0
+private val DimensionTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = InterDisplayFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 68.sp,
+        lineHeight = 68.sp,
+        letterSpacing = (-2.4).sp
+    ),
+    displayMedium = TextStyle(
+        fontFamily = InterDisplayFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 44.sp,
+        lineHeight = 46.sp,
+        letterSpacing = (-1.4).sp
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = InterDisplayFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 36.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-1.1).sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.4).sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 20.sp,
+        lineHeight = 28.sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 18.sp,
+        lineHeight = 27.sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 22.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.25.sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 19.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.2.sp
+    )
+)
+
+@Composable
+fun SakinahTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = DimensionDarkColorScheme,
+        typography = DimensionTypography,
+        content = content
+    )
+}
