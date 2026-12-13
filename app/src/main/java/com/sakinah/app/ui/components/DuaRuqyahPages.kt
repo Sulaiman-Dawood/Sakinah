@@ -97,8 +97,13 @@ fun DuaPage(
     val indexMap = remember { mutableStateMapOf<String, Int>() }
     val completedMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    BackHandler(enabled = openCategory != null) {
-        openCategory = null
+    BackHandler(enabled = openCategory != null || searchVisible) {
+        if (openCategory != null) {
+            openCategory = null
+        } else {
+            searchVisible = false
+            searchQuery = ""
+        }
     }
 
     Crossfade(

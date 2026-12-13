@@ -113,10 +113,13 @@ fun MorePage(
     onSelectWidgetStyle: (WidgetStyle) -> Unit,
     targetSubPage: MoreSubPage = MoreSubPage.NONE,
     targetSubPageTrigger: Int = 0,
+    returnOnSubPageBack: Boolean = false,
+    onExitToPreviousTab: () -> Unit = {},
     onOpenSleepAthkar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeSubPage by remember { mutableStateOf(MoreSubPage.NONE) }
+    var openedViaShortcut by remember { mutableStateOf(false) }
     var rosaryTarget by remember { mutableStateOf(RosaryTarget.TARGET_33) }
     var rosaryCount by remember { mutableIntStateOf(0) }
     var rosaryRounds by remember { mutableIntStateOf(0) }
@@ -124,6 +127,7 @@ fun MorePage(
     androidx.compose.runtime.LaunchedEffect(targetSubPageTrigger) {
         if (targetSubPageTrigger > 0) {
             activeSubPage = targetSubPage
+            openedViaShortcut = returnOnSubPageBack && targetSubPage != MoreSubPage.NONE
         }
     }
 
@@ -131,8 +135,17 @@ fun MorePage(
         HijriDateFormatter.upcomingEvents(todayDate, settings.hijriDayOffset)
     }
 
-    BackHandler(enabled = activeSubPage != MoreSubPage.NONE) {
+    fun handleSubPageBack() {
+        val shouldExit = openedViaShortcut
+        openedViaShortcut = false
         activeSubPage = MoreSubPage.NONE
+        if (shouldExit) {
+            onExitToPreviousTab()
+        }
+    }
+
+    BackHandler(enabled = activeSubPage != MoreSubPage.NONE) {
+        handleSubPageBack()
     }
 
     Crossfade(
@@ -150,7 +163,7 @@ fun MorePage(
                     useArabicNumerals = settings.useArabicNumerals,
                     compassAzimuth = compassAzimuth,
                     isRaining = isRaining,
-                    onBack = { activeSubPage = MoreSubPage.NONE }
+                    onBack = ::handleSubPageBack
                 )
             }
 
@@ -160,7 +173,7 @@ fun MorePage(
                     useArabicNumerals = settings.useArabicNumerals,
                     isRaining = isRaining,
                     onOpenSleepAthkar = onOpenSleepAthkar,
-                    onBack = { activeSubPage = MoreSubPage.NONE }
+                    onBack = ::handleSubPageBack
                 )
             }
 
@@ -169,7 +182,7 @@ fun MorePage(
                     language = settings.language,
                     useArabicNumerals = settings.useArabicNumerals,
                     isRaining = isRaining,
-                    onBack = { activeSubPage = MoreSubPage.NONE }
+                    onBack = ::handleSubPageBack
                 )
             }
 
@@ -179,7 +192,7 @@ fun MorePage(
                     language = settings.language,
                     useArabicNumerals = settings.useArabicNumerals,
                     isRaining = isRaining,
-                    onBack = { activeSubPage = MoreSubPage.NONE }
+                    onBack = ::handleSubPageBack
                 )
             }
 
@@ -198,7 +211,7 @@ fun MorePage(
                     },
                     onCountChange = { rosaryCount = it },
                     onRoundsChange = { rosaryRounds = it },
-                    onBack = { activeSubPage = MoreSubPage.NONE }
+                    onBack = ::handleSubPageBack
                 )
             }
 
@@ -208,7 +221,7 @@ fun MorePage(
                     useArabicNumerals = settings.useArabicNumerals,
                     isRaining = isRaining,
                     events = events,
-                    onBack = { activeSubPage = MoreSubPage.NONE }
+                    onBack = ::handleSubPageBack
                 )
             }
 
@@ -223,7 +236,7 @@ fun MorePage(
                     todayDate = todayDate,
                     isRaining = isRaining,
                     onSelectWidgetStyle = onSelectWidgetStyle,
-                    onBack = { activeSubPage = MoreSubPage.NONE }
+                    onBack = ::handleSubPageBack
                 )
             }
 

@@ -75,6 +75,10 @@ fun WelcomeOnboardingScreen(
     val isAr = language == AppLanguage.ARABIC
     var step by remember { mutableIntStateOf(0) }
 
+    androidx.activity.compose.BackHandler(enabled = step > 0) {
+        step = 0
+    }
+
     val hasLocation = remember(permissionRefreshTrigger) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED

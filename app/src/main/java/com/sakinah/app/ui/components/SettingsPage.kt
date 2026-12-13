@@ -888,14 +888,6 @@ private fun PrayerTimeAdjustmentSubPage(
                 HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
 
                 SettingsToggleItem(
-                    title = strings.viewTomorrowTitle,
-                    checked = settings.showTomorrowPrayers,
-                    onCheckedChange = onToggleTomorrowPrayers
-                )
-
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-
-                SettingsToggleItem(
                     title = strings.viewSupererogatoryTitle,
                     checked = settings.showSupererogatoryPrayers,
                     onCheckedChange = onToggleSupererogatory

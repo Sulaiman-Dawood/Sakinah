@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -215,6 +216,8 @@ fun QuranPage(
     openMushafTrigger: Int = 0,
     openKhatmahTrigger: Int = 0,
     openRecitersTrigger: Int = 0,
+    returnOnSubPageBack: Boolean = false,
+    onExitToPreviousTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -226,12 +229,28 @@ fun QuranPage(
     val progress by prefsRepo.progressFlow.collectAsStateWithLifecycle(initialValue = QuranProgressState())
     var corpus by remember { mutableStateOf(QuranRepository.peekCachedCorpus()) }
     var screenMode by remember { mutableStateOf(QuranScreenMode.HOME) }
+    var openedViaShortcut by remember { mutableStateOf(false) }
     var openPageNumber by remember { mutableIntStateOf(1) }
     var highlightAyahKey by remember { mutableStateOf<String?>(null) }
     var isKhatmahSession by remember { mutableStateOf(false) }
     var showKhatmahSheet by remember { mutableStateOf(false) }
     var showEndKhatmahDuaDialog by remember { mutableStateOf(false) }
     var showSearchSheet by remember { mutableStateOf(false) }
+
+    fun exitSubScreen() {
+        val shouldExitTab = openedViaShortcut
+        openedViaShortcut = false
+        highlightAyahKey = null
+        isKhatmahSession = false
+        screenMode = QuranScreenMode.HOME
+        if (shouldExitTab) {
+            onExitToPreviousTab()
+        }
+    }
+
+    BackHandler(enabled = screenMode != QuranScreenMode.HOME) {
+        exitSubScreen()
+    }
 
     LaunchedEffect(repository) {
         if (corpus == null) {
@@ -252,6 +271,7 @@ fun QuranPage(
             openPageNumber = targetPage
             highlightAyahKey = if (savedSurah != null && savedAyah != null) "$savedSurah:$savedAyah" else null
             isKhatmahSession = false
+            openedViaShortcut = returnOnSubPageBack
             screenMode = QuranScreenMode.MUSHAF
         }
     }
@@ -264,8 +284,10 @@ fun QuranPage(
                 openPageNumber = targetPage
                 highlightAyahKey = null
                 isKhatmahSession = true
+                openedViaShortcut = returnOnSubPageBack
                 screenMode = QuranScreenMode.MUSHAF
             } else {
+                openedViaShortcut = false
                 screenMode = QuranScreenMode.HOME
                 showKhatmahSheet = true
             }
@@ -274,6 +296,7 @@ fun QuranPage(
 
     LaunchedEffect(openRecitersTrigger, corpus) {
         if (openRecitersTrigger > 0 && corpus != null) {
+            openedViaShortcut = returnOnSubPageBack
             screenMode = QuranScreenMode.RECITERS
         }
     }
@@ -329,6 +352,7 @@ fun QuranPage(
         openPageNumber = safePage
         highlightAyahKey = ayahKey
         isKhatmahSession = khatmahSession
+        openedViaShortcut = false
         screenMode = QuranScreenMode.MUSHAF
         val firstAyah = loadedCorpus.ayahsForPage(safePage).firstOrNull()
         if (firstAyah != null) {
@@ -353,8 +377,14 @@ fun QuranPage(
                         val pg = loadedCorpus.ayahsByKey["$s:$a"]?.page ?: loadedCorpus.surah(s)?.startPage ?: 1
                         openMushafAtPage(pg, "$s:$a", false)
                     },
-                    onOpenFavorites = { screenMode = QuranScreenMode.FAVORITES },
-                    onOpenReciters = { screenMode = QuranScreenMode.RECITERS },
+                    onOpenFavorites = {
+                        openedViaShortcut = false
+                        screenMode = QuranScreenMode.FAVORITES
+                    },
+                    onOpenReciters = {
+                        openedViaShortcut = false
+                        screenMode = QuranScreenMode.RECITERS
+                    },
                     onOpenNewKhatmah = { showKhatmahSheet = true },
                     onEndKhatmah = { showEndKhatmahDuaDialog = true },
                     modifier = Modifier.fillMaxSize()
@@ -367,7 +397,7 @@ fun QuranPage(
                     progress = progress,
                     settings = settings,
                     isRaining = isRaining,
-                    onBack = { screenMode = QuranScreenMode.HOME },
+                    onBack = ::exitSubScreen,
                     onOpenBookmark = { bm -> openMushafAtPage(bm.page, bm.key, false) },
                     onRemoveBookmark = { bm ->
                         scope.launch { prefsRepo.toggleBookmark(bm.surahNumber, bm.ayahNumber, bm.page) }
@@ -383,7 +413,7 @@ fun QuranPage(
                     audioState = audioState,
                     settings = settings,
                     isRaining = isRaining,
-                    onBack = { screenMode = QuranScreenMode.HOME },
+                    onBack = ::exitSubScreen,
                     onSelectReciter = { reciter ->
                         scope.launch { prefsRepo.setSelectedReciter(reciter.id) }
                     },
@@ -406,16 +436,10 @@ fun QuranPage(
                     initialHighlightAyahKey = highlightAyahKey,
                     isKhatmahSession = isKhatmahSession,
                     settings = settings,
-                    onBack = {
-                        highlightAyahKey = null
-                        isKhatmahSession = false
-                        screenMode = QuranScreenMode.HOME
-                    },
+                    onBack = ::exitSubScreen,
                     onEndKhatmah = {
                         scope.launch { prefsRepo.endKhatmah() }
-                        highlightAyahKey = null
-                        isKhatmahSession = false
-                        screenMode = QuranScreenMode.HOME
+                        exitSubScreen()
                     },
                     onOpenSearch = { showSearchSheet = true },
                     onOpenReciterPicker = { showReciterPicker = true },
@@ -1679,6 +1703,9 @@ private fun FullPageMushafScreen(
     var chromeTappedVisible by remember { mutableStateOf(true) }
     val chromeVisible = progress.controlsMode == MushafControlsMode.ALWAYS_VISIBLE || chromeTappedVisible
     var selectedAyah by remember { mutableStateOf<QuranAyah?>(null) }
+    BackHandler(enabled = selectedAyah != null) {
+        selectedAyah = null
+    }
     var highlightedAyahKey by remember(initialHighlightAyahKey) { mutableStateOf(initialHighlightAyahKey) }
     var tafsirAyah by remember { mutableStateOf<QuranAyah?>(null) }
     var showIndexSheet by remember { mutableStateOf(false) }

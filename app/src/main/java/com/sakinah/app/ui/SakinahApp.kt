@@ -1,5 +1,6 @@
 package com.sakinah.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -41,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,8 +127,8 @@ fun SakinahApp(
     )
 
     var activePage by remember { mutableStateOf(SakinahPage.HOME) }
+    val tabBackStack = remember { mutableStateListOf<SakinahPage>() }
     var showCitiesSheet by remember { mutableStateOf(false) }
-    var viewingTomorrow by remember { mutableStateOf(false) }
     var scrollToLocationTrigger by remember { mutableIntStateOf(0) }
     var openAlarmsTrigger by remember { mutableIntStateOf(0) }
     var quranDistractionFree by remember { mutableStateOf(false) }
@@ -134,47 +136,101 @@ fun SakinahApp(
     // Cross-tab deep-link triggers
     var moreTargetSubPage by remember { mutableStateOf(MoreSubPage.NONE) }
     var moreSubPageTrigger by remember { mutableIntStateOf(0) }
+    var moreReturnOnSubPageBack by remember { mutableStateOf(false) }
     var athkarTargetCollectionId by remember { mutableStateOf<String?>(null) }
     var athkarCollectionTrigger by remember { mutableIntStateOf(0) }
+    var athkarReturnOnSubPageBack by remember { mutableStateOf(false) }
     var openMushafTrigger by remember { mutableIntStateOf(0) }
     var openKhatmahTrigger by remember { mutableIntStateOf(0) }
     var openRecitersTrigger by remember { mutableIntStateOf(0) }
+    var quranReturnOnSubPageBack by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var checkingForUpdates by remember { mutableStateOf(false) }
     var updateCheckNote by remember { mutableStateOf<String?>(null) }
     val appScope = rememberCoroutineScope()
 
-    fun navigateToMoreSubPage(target: MoreSubPage) {
-        moreTargetSubPage = target
-        moreSubPageTrigger += 1
-        activePage = SakinahPage.MORE
+    fun navigateToTab(target: SakinahPage) {
+        if (target == activePage) return
+        if (target == SakinahPage.HOME) {
+            tabBackStack.clear()
+        } else {
+            if (tabBackStack.lastOrNull() != activePage) {
+                tabBackStack.add(activePage)
+                if (tabBackStack.size > 12) {
+                    tabBackStack.removeAt(0)
+                }
+            }
+        }
+        activePage = target
     }
 
-    fun navigateToAthkarCollection(collectionId: String) {
+    fun popBackTab() {
+        moreTargetSubPage = MoreSubPage.NONE
+        moreSubPageTrigger = 0
+        moreReturnOnSubPageBack = false
+        athkarTargetCollectionId = null
+        athkarCollectionTrigger = 0
+        athkarReturnOnSubPageBack = false
+        openMushafTrigger = 0
+        openKhatmahTrigger = 0
+        openRecitersTrigger = 0
+        quranReturnOnSubPageBack = false
+        activePage = if (tabBackStack.isNotEmpty()) {
+            tabBackStack.removeAt(tabBackStack.lastIndex)
+        } else {
+            SakinahPage.HOME
+        }
+    }
+
+    fun navigateToMoreSubPage(target: MoreSubPage, returnToCaller: Boolean = activePage != SakinahPage.MORE) {
+        moreTargetSubPage = target
+        moreReturnOnSubPageBack = returnToCaller
+        moreSubPageTrigger += 1
+        navigateToTab(SakinahPage.MORE)
+    }
+
+    fun navigateToAthkarCollection(collectionId: String, returnToCaller: Boolean = activePage != SakinahPage.ATHKAR) {
         athkarTargetCollectionId = collectionId
+        athkarReturnOnSubPageBack = returnToCaller
         athkarCollectionTrigger += 1
-        activePage = SakinahPage.ATHKAR
+        navigateToTab(SakinahPage.ATHKAR)
+    }
+
+    fun navigateToQuranMushaf(returnToCaller: Boolean = activePage != SakinahPage.QURAN) {
+        quranReturnOnSubPageBack = returnToCaller
+        openMushafTrigger += 1
+        navigateToTab(SakinahPage.QURAN)
+    }
+
+    fun navigateToQuranKhatmah(returnToCaller: Boolean = activePage != SakinahPage.QURAN) {
+        quranReturnOnSubPageBack = returnToCaller
+        openKhatmahTrigger += 1
+        navigateToTab(SakinahPage.QURAN)
+    }
+
+    fun navigateToQuranReciters(returnToCaller: Boolean = activePage != SakinahPage.QURAN) {
+        quranReturnOnSubPageBack = returnToCaller
+        openRecitersTrigger += 1
+        navigateToTab(SakinahPage.QURAN)
     }
 
     LaunchedEffect(widgetDestinationTrigger, widgetDestination) {
         if (widgetDestinationTrigger > 0 && widgetDestination != null) {
             when (widgetDestination) {
                 com.sakinah.app.widget.SakinahWidgetUpdater.DEST_HOME -> {
-                    activePage = SakinahPage.HOME
+                    navigateToTab(SakinahPage.HOME)
                 }
                 com.sakinah.app.widget.SakinahWidgetUpdater.DEST_DUA -> {
-                    navigateToMoreSubPage(MoreSubPage.DUA)
+                    navigateToMoreSubPage(MoreSubPage.DUA, returnToCaller = false)
                 }
                 com.sakinah.app.widget.SakinahWidgetUpdater.DEST_TASBEEH -> {
-                    navigateToMoreSubPage(MoreSubPage.ROSARY)
+                    navigateToMoreSubPage(MoreSubPage.ROSARY, returnToCaller = false)
                 }
                 com.sakinah.app.widget.SakinahWidgetUpdater.DEST_QURAN_MUSHAF -> {
-                    openMushafTrigger += 1
-                    activePage = SakinahPage.QURAN
+                    navigateToQuranMushaf(returnToCaller = false)
                 }
                 com.sakinah.app.widget.SakinahWidgetUpdater.DEST_KHATMAH -> {
-                    openKhatmahTrigger += 1
-                    activePage = SakinahPage.QURAN
+                    navigateToQuranKhatmah(returnToCaller = false)
                 }
             }
         }
@@ -189,12 +245,6 @@ fun SakinahApp(
 
     LaunchedEffect(appContext, quranProgress.lastPage) {
         MushafFontCache.prefetchWindow(appContext, quranProgress.lastPage.coerceIn(1, 604), this)
-    }
-
-    LaunchedEffect(state.settings.showTomorrowPrayers) {
-        if (!state.settings.showTomorrowPrayers) {
-            viewingTomorrow = false
-        }
     }
 
     LaunchedEffect(activePage) {
@@ -225,6 +275,11 @@ fun SakinahApp(
     }
 
     val showOnboarding = settingsLoaded && !state.settings.onboardingCompleted
+
+    // Intercept system back / edge swipe on non-Home tabs to return to the previous tab instead of exiting
+    BackHandler(enabled = !showOnboarding && (tabBackStack.isNotEmpty() || activePage != SakinahPage.HOME)) {
+        popBackTab()
+    }
 
     // Wrap entire foreground app tree in LayoutDirection.Rtl when Arabic is selected so everything flips RTL
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -322,7 +377,7 @@ fun SakinahApp(
                                             MinimalPrayerHero(
                                                 state = state,
                                                 onOpenLocationSettings = {
-                                                    activePage = SakinahPage.SETTINGS
+                                                    navigateToTab(SakinahPage.SETTINGS)
                                                     scrollToLocationTrigger += 1
                                                 }
                                             )
@@ -333,9 +388,9 @@ fun SakinahApp(
                                             )
 
                                             PrayerScheduleCard(
-                                                schedule = if (viewingTomorrow) state.tomorrowSchedule else state.schedule,
+                                                schedule = state.schedule,
                                                 now = state.now,
-                                                isnaSchedule = if (viewingTomorrow) state.tomorrowIsnaSchedule else state.isnaSchedule,
+                                                isnaSchedule = state.isnaSchedule,
                                                 activeInfo = state.activePrayer,
                                                 language = lang,
                                                 use24HourFormat = state.settings.use24HourFormat,
@@ -343,9 +398,9 @@ fun SakinahApp(
                                                 notificationsEnabled = state.settings.notificationsEnabled,
                                                 enabledAlerts = state.settings.enabledPrayerAlerts,
                                                 isRaining = isRaining,
-                                                showTomorrowToggle = state.settings.showTomorrowPrayers,
-                                                viewingTomorrow = viewingTomorrow,
-                                                onSelectTomorrow = { viewingTomorrow = it },
+                                                showTomorrowToggle = false,
+                                                viewingTomorrow = false,
+                                                onSelectTomorrow = {},
                                                 showSupererogatory = state.settings.showSupererogatoryPrayers,
                                                 onToggleAlert = { prayer ->
                                                     onRequestNotificationPermission()
@@ -384,10 +439,7 @@ fun SakinahApp(
                                                 language = lang,
                                                 useArabicNumerals = arNums,
                                                 isRaining = isRaining,
-                                                onOpenMushaf = {
-                                                    openMushafTrigger += 1
-                                                    activePage = SakinahPage.QURAN
-                                                }
+                                                onOpenMushaf = { navigateToQuranMushaf() }
                                             )
                                         }
                                     }
@@ -402,10 +454,7 @@ fun SakinahApp(
                                             reciterName = if (lang == AppLanguage.ARABIC) currentReciter.arabicName else currentReciter.englishName,
                                             language = lang,
                                             isRaining = isRaining,
-                                            onOpenReciters = {
-                                                openRecitersTrigger += 1
-                                                activePage = SakinahPage.QURAN
-                                            }
+                                            onOpenReciters = { navigateToQuranReciters() }
                                         )
                                     }
                                 }
@@ -453,7 +502,9 @@ fun SakinahApp(
                             settings = state.settings,
                             isRaining = isRaining,
                             openCollectionIdRequest = athkarTargetCollectionId,
-                            openCollectionTrigger = athkarCollectionTrigger
+                            openCollectionTrigger = athkarCollectionTrigger,
+                            returnOnSubPageBack = athkarReturnOnSubPageBack,
+                            onExitToPreviousTab = ::popBackTab
                         )
                     }
 
@@ -476,7 +527,9 @@ fun SakinahApp(
                             },
                             openMushafTrigger = openMushafTrigger,
                             openKhatmahTrigger = openKhatmahTrigger,
-                            openRecitersTrigger = openRecitersTrigger
+                            openRecitersTrigger = openRecitersTrigger,
+                            returnOnSubPageBack = quranReturnOnSubPageBack,
+                            onExitToPreviousTab = ::popBackTab
                         )
                     }
 
@@ -495,6 +548,8 @@ fun SakinahApp(
                             onSelectWidgetStyle = viewModel::setWidgetStyle,
                             targetSubPage = moreTargetSubPage,
                             targetSubPageTrigger = moreSubPageTrigger,
+                            returnOnSubPageBack = moreReturnOnSubPageBack,
+                            onExitToPreviousTab = ::popBackTab,
                             onOpenSleepAthkar = { navigateToAthkarCollection("sleep") }
                         )
                     }
@@ -604,11 +659,26 @@ fun SakinahApp(
                     language = lang,
                     activePage = activePage,
                     onSelectPage = { target ->
-                        if (target == SakinahPage.MORE && activePage == SakinahPage.MORE) {
-                            moreTargetSubPage = MoreSubPage.NONE
-                            moreSubPageTrigger += 1
+                        when (target) {
+                            SakinahPage.MORE -> {
+                                moreTargetSubPage = MoreSubPage.NONE
+                                moreReturnOnSubPageBack = false
+                                moreSubPageTrigger = if (activePage == SakinahPage.MORE) moreSubPageTrigger + 1 else 0
+                            }
+                            SakinahPage.ATHKAR -> {
+                                athkarTargetCollectionId = null
+                                athkarReturnOnSubPageBack = false
+                                athkarCollectionTrigger = 0
+                            }
+                            SakinahPage.QURAN -> {
+                                openMushafTrigger = 0
+                                openKhatmahTrigger = 0
+                                openRecitersTrigger = 0
+                                quranReturnOnSubPageBack = false
+                            }
+                            else -> Unit
                         }
-                        activePage = target
+                        navigateToTab(target)
                     }
                 )
             }

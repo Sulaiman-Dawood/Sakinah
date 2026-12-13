@@ -476,7 +476,7 @@ data class UserSettings(
     val showHijriDate: Boolean = true,
     val hijriDayOffset: Int = 0,
     val useArabicNumerals: Boolean = false,
-    val showTomorrowPrayers: Boolean = true,
+    val showTomorrowPrayers: Boolean = false,
     val showSupererogatoryPrayers: Boolean = false,
     val autoLocationEnabled: Boolean = true,
     val notificationTone: NotificationTone = NotificationTone.SAKINAH_CHIME,

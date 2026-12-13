@@ -76,14 +76,18 @@ fun AthkarPage(
     isRaining: Boolean,
     openCollectionIdRequest: String? = null,
     openCollectionTrigger: Int = 0,
+    returnOnSubPageBack: Boolean = false,
+    onExitToPreviousTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var openCollectionId by remember { mutableStateOf<String?>(null) }
+    var openedViaShortcut by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(openCollectionTrigger) {
         if (openCollectionTrigger > 0 && openCollectionIdRequest != null) {
             openCollectionId = openCollectionIdRequest
+            openedViaShortcut = returnOnSubPageBack
         }
     }
 
@@ -98,8 +102,17 @@ fun AthkarPage(
         AthkarCatalog.collections.firstOrNull { it.id == openCollectionId }
     }
 
-    BackHandler(enabled = openCollection != null) {
+    fun handleCollectionBack() {
+        val shouldExit = openedViaShortcut
+        openedViaShortcut = false
         openCollectionId = null
+        if (shouldExit) {
+            onExitToPreviousTab()
+        }
+    }
+
+    BackHandler(enabled = openCollection != null) {
+        handleCollectionBack()
     }
 
     Crossfade(
@@ -120,6 +133,7 @@ fun AthkarPage(
                         indexMap[col.id] = 0
                         completedMap[col.id] = false
                     }
+                    openedViaShortcut = false
                     openCollectionId = col.id
                 }
             )
@@ -172,9 +186,9 @@ fun AthkarPage(
                     }
                     indexMap[activeCollection.id] = 0
                     completedMap[activeCollection.id] = false
-                    openCollectionId = null
+                    handleCollectionBack()
                 },
-                onBack = { openCollectionId = null }
+                onBack = ::handleCollectionBack
             )
         }
     }

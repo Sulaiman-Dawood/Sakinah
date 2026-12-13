@@ -47,23 +47,23 @@ object DimensionTokens {
 }
 
 /**
- * Official bundled Inter typeface (offline, zero Play Services dependency).
- * Android automatically pairs Inter for Latin/numerals with the system Arabic font for Arabic script.
+ * Bundled IBM Plex Sans Arabic (covers both crisp modern Arabic and clean geometric Latin/digits,
+ * offline with zero Play Services dependency) so Arabic UI looks identical across all Android devices.
  */
 val InterFontFamily = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold)
+    Font(R.font.ibm_plex_sans_arabic_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_arabic_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_sans_arabic_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_arabic_bold, FontWeight.Bold)
 )
 
 /**
- * Display Inter font family for hero countdown & page headers.
+ * Display font family for hero countdown & page headers (consistent across Arabic & English).
  */
 val InterDisplayFontFamily = FontFamily(
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold)
+    Font(R.font.ibm_plex_sans_arabic_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_sans_arabic_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_arabic_bold, FontWeight.Bold)
 )
 
 /**
