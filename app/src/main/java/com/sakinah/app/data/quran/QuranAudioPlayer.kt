@@ -59,6 +59,8 @@ class QuranAudioPlayer(
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val cacheRoot = File(appContext.cacheDir, "quran_audio").apply { mkdirs() }
+    private val offlineRoot = File(appContext.filesDir, "quran_audio_offline")
+    private val downloadsSinceTrim = java.util.concurrent.atomic.AtomicInteger(0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(
@@ -505,8 +507,15 @@ class QuranAudioPlayer(
     }
 
     private fun downloadAyahSync(reciter: QuranReciter, surah: Int, ayah: Int): File? {
-        val reciterDir = File(cacheRoot, reciter.id).apply { mkdirs() }
         val fileName = "${surah.toString().padStart(3, '0')}${ayah.toString().padStart(3, '0')}.mp3"
+        // 1. Check permanent user-downloaded offline reciter library first (never evicted by LRU)
+        val offlineTarget = File(File(offlineRoot, reciter.id), fileName)
+        if (offlineTarget.exists() && offlineTarget.length() > 1024L) {
+            return offlineTarget
+        }
+
+        // 2. Check automatic streaming LRU cache
+        val reciterDir = File(cacheRoot, reciter.id).apply { mkdirs() }
         val target = File(reciterDir, fileName)
         if (target.exists() && target.length() > 1024L) {
             target.setLastModified(System.currentTimeMillis())
@@ -541,7 +550,9 @@ class QuranAudioPlayer(
                 tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
-            trimCacheIfNeeded()
+            if (downloadsSinceTrim.incrementAndGet() % 15 == 0) {
+                trimCacheIfNeeded()
+            }
             target
         }.getOrElse {
             tmp.delete()

@@ -35,9 +35,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 data class SakinahUiState(
+    val settingsLoaded: Boolean = false,
     val settings: UserSettings,
     val now: ZonedDateTime,
     val schedule: PrayerSchedule,
@@ -63,6 +66,7 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
     private val compassSensor = QiblaCompassSensor(application)
 
     private val clockTick = MutableStateFlow(Instant.now())
+    private val coarseClockTick = MutableStateFlow(Instant.now().truncatedTo(ChronoUnit.MINUTES))
     private val liveSkyCondition = MutableStateFlow(SkyCondition.CLEAR)
     private val searchResults = MutableStateFlow<List<PrayerLocation>>(emptyList())
     private val isSearchingCities = MutableStateFlow(false)
@@ -70,6 +74,8 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
     private val statusMessage = MutableStateFlow<String?>(null)
     private val _settingsLoaded = MutableStateFlow(false)
     val settingsLoaded: StateFlow<Boolean> = _settingsLoaded
+
+    val compassAvailable: Boolean = compassSensor.isAvailable
 
     val compassAzimuth: StateFlow<Float?> = compassSensor.azimuthDegreesFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -81,7 +87,11 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
         savedLocations = emptyList()
     )
 
-    private val settingsFlow = settingsRepository.settingsFlow
+    private val loadedSettingsFlow: StateFlow<UserSettings?> = settingsRepository.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val settingsFlow: StateFlow<UserSettings> = loadedSettingsFlow
+        .map { it ?: initialSettings }
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialSettings)
 
     private data class AuxiliaryState(
@@ -100,17 +110,150 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
         AuxiliaryState(results, searching, locating, status)
     }
 
-    val uiState: StateFlow<SakinahUiState> = combine(
+    private data class DailyScheduleCacheKey(
+        val todayDate: LocalDate,
+        val location: PrayerLocation,
+        val calculationMethod: CalculationMethod,
+        val asrMethod: AsrMethod,
+        val highLatitudeRule: HighLatitudeRule,
+        val minuteOffsets: com.sakinah.app.domain.model.PrayerMinuteOffsets,
+        val daylightSavingEnabled: Boolean,
+        val showIsnaComparison: Boolean,
+        val hijriDayOffset: Int
+    )
+
+    private data class DailyScheduleCacheValue(
+        val schedule: PrayerSchedule,
+        val tomorrowSchedule: PrayerSchedule,
+        val isnaSchedule: PrayerSchedule?,
+        val tomorrowIsnaSchedule: PrayerSchedule?,
+        val hijriDate: HijriDateFormatter.HijriDateInfo,
+        val tomorrowHijriDate: HijriDateFormatter.HijriDateInfo,
+        val qiblaInfo: QiblaInfo
+    )
+
+    @Volatile
+    private var cachedScheduleKey: DailyScheduleCacheKey? = null
+
+    @Volatile
+    private var cachedScheduleValue: DailyScheduleCacheValue? = null
+
+    private fun getOrComputeDailySchedules(
+        todayDate: LocalDate,
+        settings: UserSettings
+    ): DailyScheduleCacheValue {
+        val key = DailyScheduleCacheKey(
+            todayDate = todayDate,
+            location = settings.selectedLocation,
+            calculationMethod = settings.calculationMethod,
+            asrMethod = settings.asrMethod,
+            highLatitudeRule = settings.highLatitudeRule,
+            minuteOffsets = settings.minuteOffsets,
+            daylightSavingEnabled = settings.daylightSavingEnabled,
+            showIsnaComparison = settings.showIsnaComparison,
+            hijriDayOffset = settings.hijriDayOffset
+        )
+        val existing = cachedScheduleValue
+        if (cachedScheduleKey == key && existing != null) {
+            return existing
+        }
+        val tomorrowDate = todayDate.plusDays(1)
+        val schedule = PrayerTimeCalculator.calculateSchedule(
+            date = todayDate,
+            location = settings.selectedLocation,
+            method = settings.calculationMethod,
+            asrMethod = settings.asrMethod,
+            highLatitudeRule = settings.highLatitudeRule,
+            minuteOffsets = settings.minuteOffsets,
+            daylightSavingEnabled = settings.daylightSavingEnabled
+        )
+        val tomorrowSchedule = PrayerTimeCalculator.calculateSchedule(
+            date = tomorrowDate,
+            location = settings.selectedLocation,
+            method = settings.calculationMethod,
+            asrMethod = settings.asrMethod,
+            highLatitudeRule = settings.highLatitudeRule,
+            minuteOffsets = settings.minuteOffsets,
+            daylightSavingEnabled = settings.daylightSavingEnabled
+        )
+        val isnaSchedule = if (settings.showIsnaComparison && settings.calculationMethod != CalculationMethod.ISNA) {
+            PrayerTimeCalculator.calculateSchedule(
+                date = todayDate,
+                location = settings.selectedLocation,
+                method = CalculationMethod.ISNA,
+                asrMethod = settings.asrMethod,
+                highLatitudeRule = settings.highLatitudeRule,
+                minuteOffsets = settings.minuteOffsets,
+                daylightSavingEnabled = settings.daylightSavingEnabled
+            )
+        } else null
+        val tomorrowIsnaSchedule = if (settings.showIsnaComparison && settings.calculationMethod != CalculationMethod.ISNA) {
+            PrayerTimeCalculator.calculateSchedule(
+                date = tomorrowDate,
+                location = settings.selectedLocation,
+                method = CalculationMethod.ISNA,
+                asrMethod = settings.asrMethod,
+                highLatitudeRule = settings.highLatitudeRule,
+                minuteOffsets = settings.minuteOffsets,
+                daylightSavingEnabled = settings.daylightSavingEnabled
+            )
+        } else null
+        val computed = DailyScheduleCacheValue(
+            schedule = schedule,
+            tomorrowSchedule = tomorrowSchedule,
+            isnaSchedule = isnaSchedule,
+            tomorrowIsnaSchedule = tomorrowIsnaSchedule,
+            hijriDate = HijriDateFormatter.format(todayDate, settings.hijriDayOffset),
+            tomorrowHijriDate = HijriDateFormatter.format(tomorrowDate, settings.hijriDayOffset),
+            qiblaInfo = PrayerTimeCalculator.calculateQibla(
+                settings.selectedLocation.latitude,
+                settings.selectedLocation.longitude
+            )
+        )
+        cachedScheduleKey = key
+        cachedScheduleValue = computed
+        return computed
+    }
+
+    /**
+     * Isolated 1-second active-prayer / countdown stream so only MinimalPrayerHero
+     * (and widget preview countdowns) recompose every second, keeping the rest of the UI tree idle.
+     */
+    val countdownActivePrayer: StateFlow<ActivePrayerInfo> = combine(
         settingsFlow,
-        clockTick,
+        clockTick
+    ) { settings, instant ->
+        val now = instant.atZone(settings.selectedLocation.zone)
+        val cached = getOrComputeDailySchedules(now.toLocalDate(), settings)
+        PrayerTimeCalculator.calculateActivePrayer(now, cached.schedule)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = run {
+            val now = Instant.now().atZone(initialSettings.selectedLocation.zone)
+            val cached = getOrComputeDailySchedules(now.toLocalDate(), initialSettings)
+            PrayerTimeCalculator.calculateActivePrayer(now, cached.schedule)
+        }
+    )
+
+    val uiState: StateFlow<SakinahUiState> = combine(
+        loadedSettingsFlow,
+        coarseClockTick,
         liveSkyCondition,
         auxFlow
-    ) { settings, instant, liveSky, aux ->
-        buildUiState(settings, instant, liveSky, aux)
+    ) { loadedSettings, instant, liveSky, aux ->
+        buildUiState(
+            settingsLoaded = loadedSettings != null,
+            settings = loadedSettings ?: initialSettings,
+            instant = instant,
+            liveSky = liveSky,
+            aux = aux
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = buildUiState(
+            settingsLoaded = false,
             settings = initialSettings,
             instant = Instant.now(),
             liveSky = SkyCondition.CLEAR,
@@ -121,7 +264,12 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             while (true) {
-                clockTick.value = Instant.now()
+                val now = Instant.now()
+                clockTick.value = now
+                val minute = now.truncatedTo(ChronoUnit.MINUTES)
+                if (coarseClockTick.value != minute) {
+                    coarseClockTick.value = minute
+                }
                 delay(1000L)
             }
         }
@@ -165,6 +313,7 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun buildUiState(
+        settingsLoaded: Boolean,
         settings: UserSettings,
         instant: Instant,
         liveSky: SkyCondition,
@@ -173,73 +322,28 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
         val zone = settings.selectedLocation.zone
         val now = instant.atZone(zone)
         val todayDate = now.toLocalDate()
-        val tomorrowDate = todayDate.plusDays(1)
+        val cached = getOrComputeDailySchedules(todayDate, settings)
 
-        val schedule = PrayerTimeCalculator.calculateSchedule(
-            date = todayDate,
-            location = settings.selectedLocation,
-            method = settings.calculationMethod,
-            asrMethod = settings.asrMethod,
-            highLatitudeRule = settings.highLatitudeRule,
-            minuteOffsets = settings.minuteOffsets,
-            daylightSavingEnabled = settings.daylightSavingEnabled
-        )
-        val tomorrowSchedule = PrayerTimeCalculator.calculateSchedule(
-            date = tomorrowDate,
-            location = settings.selectedLocation,
-            method = settings.calculationMethod,
-            asrMethod = settings.asrMethod,
-            highLatitudeRule = settings.highLatitudeRule,
-            minuteOffsets = settings.minuteOffsets,
-            daylightSavingEnabled = settings.daylightSavingEnabled
-        )
-        val isnaSchedule = if (settings.showIsnaComparison && settings.calculationMethod != CalculationMethod.ISNA) {
-            PrayerTimeCalculator.calculateSchedule(
-                date = todayDate,
-                location = settings.selectedLocation,
-                method = CalculationMethod.ISNA,
-                asrMethod = settings.asrMethod,
-                highLatitudeRule = settings.highLatitudeRule,
-                minuteOffsets = settings.minuteOffsets,
-                daylightSavingEnabled = settings.daylightSavingEnabled
-            )
-        } else null
-        val tomorrowIsnaSchedule = if (settings.showIsnaComparison && settings.calculationMethod != CalculationMethod.ISNA) {
-            PrayerTimeCalculator.calculateSchedule(
-                date = tomorrowDate,
-                location = settings.selectedLocation,
-                method = CalculationMethod.ISNA,
-                asrMethod = settings.asrMethod,
-                highLatitudeRule = settings.highLatitudeRule,
-                minuteOffsets = settings.minuteOffsets,
-                daylightSavingEnabled = settings.daylightSavingEnabled
-            )
-        } else null
-        val activePrayer = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
-        val hijriDate = HijriDateFormatter.format(todayDate, settings.hijriDayOffset)
-        val tomorrowHijriDate = HijriDateFormatter.format(tomorrowDate, settings.hijriDayOffset)
-        val qiblaInfo = PrayerTimeCalculator.calculateQibla(
-            settings.selectedLocation.latitude,
-            settings.selectedLocation.longitude
-        )
+        val activePrayer = PrayerTimeCalculator.calculateActivePrayer(now, cached.schedule)
         val skyMoment = PrayerTimeCalculator.calculateSkyMoment(
             now = now,
-            schedule = schedule,
+            schedule = cached.schedule,
             skyCondition = liveSky
         )
         val palette = SkyPaletteResolver.resolve(skyMoment)
 
         return SakinahUiState(
+            settingsLoaded = settingsLoaded,
             settings = settings,
             now = now,
-            schedule = schedule,
-            isnaSchedule = isnaSchedule,
-            tomorrowSchedule = tomorrowSchedule,
-            tomorrowIsnaSchedule = tomorrowIsnaSchedule,
+            schedule = cached.schedule,
+            isnaSchedule = cached.isnaSchedule,
+            tomorrowSchedule = cached.tomorrowSchedule,
+            tomorrowIsnaSchedule = cached.tomorrowIsnaSchedule,
             activePrayer = activePrayer,
-            hijriDate = hijriDate,
-            tomorrowHijriDate = tomorrowHijriDate,
-            qiblaInfo = qiblaInfo,
+            hijriDate = cached.hijriDate,
+            tomorrowHijriDate = cached.tomorrowHijriDate,
+            qiblaInfo = cached.qiblaInfo,
             skyMoment = skyMoment,
             palette = palette,
             searchResults = aux.searchResults,
@@ -290,7 +394,8 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
             if (silent && !settingsFlow.value.autoLocationEnabled) return@launch
             if (!silent) isLocatingGps.value = true
             val lang = settingsFlow.value.language
-            val detected = locationProvider.getCurrentLocation(lang)
+            val previousLocation = settingsFlow.value.selectedLocation
+            val detected = locationProvider.getCurrentLocation(lang, fallbackLocation = previousLocation)
             if (!silent) isLocatingGps.value = false
             if (detected != null) {
                 settingsRepository.selectLocation(detected, autoRecommendMethod = true)

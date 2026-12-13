@@ -138,6 +138,35 @@ object MushafFontCache {
         return false
     }
 
+    private val BUNDLED_PAGES = setOf(1, 2, 3, 293, 562, 601, 602, 604)
+
+    fun isPageAvailableOffline(context: Context, page: Int): Boolean {
+        if (page in BUNDLED_PAGES) return true
+        val diskFile = fontFileFor(context.applicationContext, page)
+        return diskFile.exists() && diskFile.length() > 4_000L
+    }
+
+    fun countAvailablePages(context: Context): Int {
+        val dir = File(context.applicationContext.filesDir, "mushaf_v1")
+        val diskPages = dir.listFiles()
+            ?.filter { it.name.startsWith("p") && it.name.endsWith(".ttf") && it.length() > 4_000L }
+            ?.mapNotNull { it.name.removePrefix("p").removeSuffix(".ttf").toIntOrNull() }
+            ?.toSet()
+            ?: emptySet()
+        return (diskPages + BUNDLED_PAGES).size.coerceAtMost(604)
+    }
+
+    fun downloadedBytes(context: Context): Long {
+        val dir = File(context.applicationContext.filesDir, "mushaf_v1")
+        return dir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+    }
+
+    fun clearDownloadedFonts(context: Context) {
+        val dir = File(context.applicationContext.filesDir, "mushaf_v1")
+        dir.listFiles()?.forEach { it.delete() }
+        memoryCache.clear()
+    }
+
     private fun fontFileFor(context: Context, page: Int): File =
         File(File(context.filesDir, "mushaf_v1"), "p$page.ttf")
 }

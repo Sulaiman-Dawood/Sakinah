@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -76,6 +77,7 @@ import com.sakinah.app.data.quran.MushafFontCache
 import com.sakinah.app.data.quran.QuranRepository
 import com.sakinah.app.data.update.AppUpdateInfo
 import com.sakinah.app.data.update.AppUpdateManager
+import com.sakinah.app.domain.model.ActivePrayerInfo
 import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.domain.model.DuaRuqyahCatalog
 import com.sakinah.app.domain.model.QuranProgressState
@@ -117,7 +119,7 @@ fun SakinahApp(
     widgetDestinationTrigger: Int = 0
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
+    val settingsLoaded = state.settingsLoaded
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
@@ -127,10 +129,14 @@ fun SakinahApp(
     )
 
     var activePage by remember { mutableStateOf(SakinahPage.HOME) }
+    val visitedPages = remember { mutableStateListOf(SakinahPage.HOME) }
     val tabBackStack = remember { mutableStateListOf<SakinahPage>() }
     var showCitiesSheet by remember { mutableStateOf(false) }
     var scrollToLocationTrigger by remember { mutableIntStateOf(0) }
     var openAlarmsTrigger by remember { mutableIntStateOf(0) }
+    var athkarResetTrigger by remember { mutableIntStateOf(0) }
+    var quranResetTrigger by remember { mutableIntStateOf(0) }
+    var settingsResetTrigger by remember { mutableIntStateOf(0) }
     var quranDistractionFree by remember { mutableStateOf(false) }
 
     // Cross-tab deep-link triggers
@@ -150,6 +156,9 @@ fun SakinahApp(
     val appScope = rememberCoroutineScope()
 
     fun navigateToTab(target: SakinahPage) {
+        if (target !in visitedPages) {
+            visitedPages.add(target)
+        }
         if (target == activePage) return
         if (target == SakinahPage.HOME) {
             tabBackStack.clear()
@@ -309,317 +318,337 @@ fun SakinahApp(
                     },
                     onFinish = viewModel::completeOnboarding
                 )
-            } else if (settingsLoaded) Crossfade(
-                targetState = activePage,
-                label = "sakinah_page_crossfade",
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
-                when (page) {
-                    SakinahPage.HOME -> {
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding()
-                        ) {
-                            val density = LocalDensity.current
-                            val viewportHeightPx = with(density) { maxHeight.toPx() }
-                            val topPadPx = with(density) { 34.dp.toPx() }
-                            val itemGapPx = with(density) { 20.dp.toPx() }
-                            var aboveFoldHeightPx by remember { mutableIntStateOf(0) }
+            } else if (settingsLoaded) Box(modifier = Modifier.fillMaxSize()) {
+                visitedPages.forEach { page ->
+                    val isPageActive = page == activePage
+                    KeepAliveTabLayer(
+                        visible = isPageActive,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        when (page) {
+                            SakinahPage.HOME -> {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .statusBarsPadding()
+                                ) {
+                                    val density = LocalDensity.current
+                                    val viewportHeightPx = with(density) { maxHeight.toPx() }
+                                    val topPadPx = with(density) { 34.dp.toPx() }
+                                    val itemGapPx = with(density) { 20.dp.toPx() }
+                                    var aboveFoldHeightPx by remember { mutableIntStateOf(0) }
 
-                            // Extra spacer needed at scroll == 0 so Quick Access sits cleanly
-                            // below the bottom edge (never peeking behind the floating nav bar).
-                            val extraGapPx = if (aboveFoldHeightPx > 0) {
-                                (viewportHeightPx - topPadPx - itemGapPx - aboveFoldHeightPx).coerceAtLeast(0f)
-                            } else {
-                                with(density) { 96.dp.toPx() }
-                            }
-                            val extraGapDp = with(density) { extraGapPx.toDp() }
+                                    val extraGapPx = if (aboveFoldHeightPx > 0) {
+                                        (viewportHeightPx - topPadPx - itemGapPx - aboveFoldHeightPx).coerceAtLeast(0f)
+                                    } else {
+                                        with(density) { 96.dp.toPx() }
+                                    }
+                                    val extraGapDp = with(density) { extraGapPx.toDp() }
 
-                            // Smoothly collapse the extra gap as the user scrolls down (and restore
-                            // it when scrolling back up) using placement-phase offset so both visuals
-                            // and touch targets stay aligned with zero scroll jitter.
-                            val scrollPx by remember {
-                                derivedStateOf {
-                                    if (listState.firstVisibleItemIndex > 0) 10_000f
-                                    else listState.firstVisibleItemScrollOffset.toFloat()
-                                }
-                            }
-                            val collapseRangePx = (extraGapPx * 1.4f).coerceAtLeast(with(density) { 120.dp.toPx() })
-                            val pullUpPx = if (extraGapPx <= 0f) 0f else {
-                                val t = (scrollPx / collapseRangePx).coerceIn(0f, 1f)
-                                val eased = t * t * (3f - 2f * t)
-                                extraGapPx * eased
-                            }
-                            val belowFoldModifier = Modifier
-                                .fillMaxWidth()
-                                .offset { IntOffset(0, -pullUpPx.roundToInt()) }
+                                    val scrollPx by remember {
+                                        derivedStateOf {
+                                            if (listState.firstVisibleItemIndex > 0) 10_000f
+                                            else listState.firstVisibleItemScrollOffset.toFloat()
+                                        }
+                                    }
+                                    val collapseRangePx = (extraGapPx * 1.4f).coerceAtLeast(with(density) { 120.dp.toPx() })
+                                    val pullUpPx = if (extraGapPx <= 0f) 0f else {
+                                        val t = (scrollPx / collapseRangePx).coerceIn(0f, 1f)
+                                        val eased = t * t * (3f - 2f * t)
+                                        extraGapPx * eased
+                                    }
+                                    val belowFoldModifier = Modifier
+                                        .fillMaxWidth()
+                                        .offset { IntOffset(0, -pullUpPx.roundToInt()) }
 
-                            LazyColumn(
-                                state = listState,
-                                contentPadding = PaddingValues(
-                                    top = 34.dp,
-                                    bottom = (128.dp - extraGapDp).coerceAtLeast(24.dp),
-                                    start = 18.dp,
-                                    end = 18.dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(20.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                item(key = "above_the_fold") {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(20.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .onSizeChanged { aboveFoldHeightPx = it.height }
-                                        ) {
-                                            MinimalPrayerHero(
-                                                state = state,
-                                                onOpenLocationSettings = {
-                                                    navigateToTab(SakinahPage.SETTINGS)
-                                                    scrollToLocationTrigger += 1
+                                    LazyColumn(
+                                        state = listState,
+                                        contentPadding = PaddingValues(
+                                            top = 34.dp,
+                                            bottom = (128.dp - extraGapDp).coerceAtLeast(24.dp),
+                                            start = 18.dp,
+                                            end = 18.dp
+                                        ),
+                                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        item(key = "above_the_fold") {
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .onSizeChanged { aboveFoldHeightPx = it.height }
+                                                ) {
+                                                    MinimalPrayerHero(
+                                                        state = state,
+                                                        countdownActivePrayerFlow = viewModel.countdownActivePrayer,
+                                                        onOpenLocationSettings = {
+                                                            navigateToTab(SakinahPage.SETTINGS)
+                                                            scrollToLocationTrigger += 1
+                                                        }
+                                                    )
+
+                                                    HorizontalDivider(
+                                                        thickness = 1.dp,
+                                                        color = DimensionTokens.HairlineDivider
+                                                    )
+
+                                                    PrayerScheduleCard(
+                                                        schedule = state.schedule,
+                                                        now = state.now,
+                                                        isnaSchedule = state.isnaSchedule,
+                                                        activeInfo = state.activePrayer,
+                                                        language = lang,
+                                                        use24HourFormat = state.settings.use24HourFormat,
+                                                        useArabicNumerals = arNums,
+                                                        notificationsEnabled = state.settings.notificationsEnabled,
+                                                        enabledAlerts = state.settings.enabledPrayerAlerts,
+                                                        isRaining = isRaining,
+                                                        showTomorrowToggle = false,
+                                                        viewingTomorrow = false,
+                                                        onSelectTomorrow = {},
+                                                        showSupererogatory = state.settings.showSupererogatoryPrayers,
+                                                        onToggleAlert = { prayer ->
+                                                            onRequestNotificationPermission()
+                                                            viewModel.togglePrayerAlert(prayer)
+                                                        }
+                                                    )
                                                 }
-                                            )
-
-                                            HorizontalDivider(
-                                                thickness = 1.dp,
-                                                color = DimensionTokens.HairlineDivider
-                                            )
-
-                                            PrayerScheduleCard(
-                                                schedule = state.schedule,
-                                                now = state.now,
-                                                isnaSchedule = state.isnaSchedule,
-                                                activeInfo = state.activePrayer,
-                                                language = lang,
-                                                use24HourFormat = state.settings.use24HourFormat,
-                                                useArabicNumerals = arNums,
-                                                notificationsEnabled = state.settings.notificationsEnabled,
-                                                enabledAlerts = state.settings.enabledPrayerAlerts,
-                                                isRaining = isRaining,
-                                                showTomorrowToggle = false,
-                                                viewingTomorrow = false,
-                                                onSelectTomorrow = {},
-                                                showSupererogatory = state.settings.showSupererogatoryPrayers,
-                                                onToggleAlert = { prayer ->
-                                                    onRequestNotificationPermission()
-                                                    viewModel.togglePrayerAlert(prayer)
+                                                if (extraGapDp > 0.dp) {
+                                                    Spacer(modifier = Modifier.height(extraGapDp))
                                                 }
-                                            )
+                                            }
                                         }
-                                        if (extraGapDp > 0.dp) {
-                                            Spacer(modifier = Modifier.height(extraGapDp))
+
+                                        item(key = "quick_access") {
+                                            Box(modifier = belowFoldModifier) {
+                                                HomeQuickAccessSection(
+                                                    language = lang,
+                                                    isRaining = isRaining,
+                                                    onOpenQibla = { navigateToMoreSubPage(MoreSubPage.QIBLA) },
+                                                    onOpenDua = { navigateToMoreSubPage(MoreSubPage.DUA) },
+                                                    onOpenTasbeeh = { navigateToMoreSubPage(MoreSubPage.ROSARY) },
+                                                    onOpenMosques = { navigateToMoreSubPage(MoreSubPage.NEARBY_MOSQUES) }
+                                                )
+                                            }
+                                        }
+
+                                        if (quranProgress.hasSavedPosition) {
+                                            val savedSurah = quranProgress.savedPositionSurah!!
+                                            val savedAyah = quranProgress.savedPositionAyah!!
+                                            item(key = "continue_reading") {
+                                                Box(modifier = belowFoldModifier) {
+                                                    HomeContinueReadingSection(
+                                                        savedSurah = savedSurah,
+                                                        savedAyah = savedAyah,
+                                                        language = lang,
+                                                        useArabicNumerals = arNums,
+                                                        isRaining = isRaining,
+                                                        onOpenMushaf = { navigateToQuranMushaf() }
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        item(key = "home_reciters") {
+                                            val currentReciter = remember(quranProgress.selectedReciterId) {
+                                                QuranReciterCatalog.byId(quranProgress.selectedReciterId)
+                                            }
+                                            Box(modifier = belowFoldModifier) {
+                                                HomeRecitersSection(
+                                                    reciterName = if (lang == AppLanguage.ARABIC) currentReciter.arabicName else currentReciter.englishName,
+                                                    language = lang,
+                                                    isRaining = isRaining,
+                                                    onOpenReciters = { navigateToQuranReciters() }
+                                                )
+                                            }
+                                        }
+
+                                        item(key = "home_athkar") {
+                                            Box(modifier = belowFoldModifier) {
+                                                HomeAthkarQuickSection(
+                                                    language = lang,
+                                                    isRaining = isRaining,
+                                                    onOpenMorning = { navigateToAthkarCollection("morning") },
+                                                    onOpenEvening = { navigateToAthkarCollection("evening") },
+                                                    onOpenSleep = { navigateToAthkarCollection("sleep") }
+                                                )
+                                            }
+                                        }
+
+                                        item(key = "daily_dua") {
+                                            Box(modifier = belowFoldModifier) {
+                                                HomeDailyDuaSection(
+                                                    dua = dailyDua,
+                                                    language = lang,
+                                                    isRaining = isRaining,
+                                                    onOpenDua = { navigateToMoreSubPage(MoreSubPage.DUA) }
+                                                )
+                                            }
+                                        }
+
+                                        item(key = "home_events") {
+                                            Box(modifier = belowFoldModifier) {
+                                                HomeIslamicEventsSection(
+                                                    events = upcomingEvents.take(3),
+                                                    language = lang,
+                                                    useArabicNumerals = arNums,
+                                                    isRaining = isRaining,
+                                                    onViewAll = { navigateToMoreSubPage(MoreSubPage.EVENTS) }
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                            }
 
-                                item(key = "quick_access") {
-                                    Box(modifier = belowFoldModifier) {
-                                        HomeQuickAccessSection(
-                                            language = lang,
-                                            isRaining = isRaining,
-                                            onOpenQibla = { navigateToMoreSubPage(MoreSubPage.QIBLA) },
-                                            onOpenRuqyah = { navigateToMoreSubPage(MoreSubPage.RUQYAH) },
-                                            onOpenDua = { navigateToMoreSubPage(MoreSubPage.DUA) },
-                                            onOpenTasbeeh = { navigateToMoreSubPage(MoreSubPage.ROSARY) },
-                                            onOpenMosques = { navigateToMoreSubPage(MoreSubPage.NEARBY_MOSQUES) }
-                                        )
-                                    }
-                                }
+                            SakinahPage.ATHKAR -> {
+                                AthkarPage(
+                                    settings = state.settings,
+                                    isRaining = isRaining,
+                                    isActive = isPageActive,
+                                    resetToRootTrigger = athkarResetTrigger,
+                                    openCollectionIdRequest = athkarTargetCollectionId,
+                                    openCollectionTrigger = athkarCollectionTrigger,
+                                    returnOnSubPageBack = athkarReturnOnSubPageBack,
+                                    onExitToPreviousTab = ::popBackTab
+                                )
+                            }
 
-                                if (quranProgress.hasSavedPosition) {
-                                    val savedSurah = quranProgress.savedPositionSurah!!
-                                    val savedAyah = quranProgress.savedPositionAyah!!
-                                    item(key = "continue_reading") {
-                                        Box(modifier = belowFoldModifier) {
-                                            HomeContinueReadingSection(
-                                                savedSurah = savedSurah,
-                                                savedAyah = savedAyah,
-                                                language = lang,
-                                                useArabicNumerals = arNums,
-                                                isRaining = isRaining,
-                                                onOpenMushaf = { navigateToQuranMushaf() }
-                                            )
+                            SakinahPage.QURAN -> {
+                                val isNight = state.now.isBefore(state.schedule.fajr) || !state.now.isBefore(state.schedule.maghrib)
+                                QuranPage(
+                                    settings = state.settings,
+                                    schedule = state.schedule,
+                                    todayDate = state.now.toLocalDate(),
+                                    isNightTime = isNight,
+                                    isRaining = isRaining,
+                                    onDistractionFreeChange = { quranDistractionFree = it },
+                                    onEnsureMasterNotifications = {
+                                        onRequestNotificationPermission()
+                                        viewModel.setNotificationsEnabled(true)
+                                    },
+                                    onUpdateAlarmPreferences = { transform ->
+                                        onRequestNotificationPermission()
+                                        viewModel.updateAlarmPreferences(transform)
+                                    },
+                                    openMushafTrigger = openMushafTrigger,
+                                    openKhatmahTrigger = openKhatmahTrigger,
+                                    openRecitersTrigger = openRecitersTrigger,
+                                    isActive = isPageActive,
+                                    resetToRootTrigger = quranResetTrigger,
+                                    returnOnSubPageBack = quranReturnOnSubPageBack,
+                                    onExitToPreviousTab = ::popBackTab
+                                )
+                            }
+
+                            SakinahPage.MORE -> {
+                                MorePage(
+                                    settings = state.settings,
+                                    schedule = state.schedule,
+                                    activePrayer = state.activePrayer,
+                                    skyPhase = state.skyMoment.phase,
+                                    quranProgress = quranProgress,
+                                    hijriDate = state.hijriDate,
+                                    qiblaInfo = state.qiblaInfo,
+                                    compassAzimuthFlow = viewModel.compassAzimuth,
+                                    compassAvailable = viewModel.compassAvailable,
+                                    todayDate = state.now.toLocalDate(),
+                                    isRaining = isRaining,
+                                    isActive = isPageActive,
+                                    onSelectWidgetStyle = viewModel::setWidgetStyle,
+                                    targetSubPage = moreTargetSubPage,
+                                    targetSubPageTrigger = moreSubPageTrigger,
+                                    returnOnSubPageBack = moreReturnOnSubPageBack,
+                                    onExitToPreviousTab = ::popBackTab,
+                                    onOpenSleepAthkar = { navigateToAthkarCollection("sleep") }
+                                )
+                            }
+
+                            SakinahPage.SETTINGS -> {
+                                SettingsPage(
+                                    settings = state.settings,
+                                    schedule = state.schedule,
+                                    hijriDate = state.hijriDate,
+                                    todayDate = state.now.toLocalDate(),
+                                    isRaining = isRaining,
+                                    isActive = isPageActive,
+                                    resetToRootTrigger = settingsResetTrigger,
+                                    scrollToLocationTrigger = scrollToLocationTrigger,
+                                    openNotificationsTrigger = openAlarmsTrigger,
+                                    onSelectLanguage = viewModel::setLanguage,
+                                    onToggleArabicNumerals = viewModel::setUseArabicNumerals,
+                                    onToggle24Hour = viewModel::setUse24HourFormat,
+                                    onToggleHijriDate = viewModel::setShowHijriDate,
+                                    onSetHijriOffset = viewModel::setHijriDayOffset,
+                                    onToggleTomorrowPrayers = viewModel::setShowTomorrowPrayers,
+                                    onToggleSupererogatory = viewModel::setShowSupererogatoryPrayers,
+                                    onToggleAutoLocation = { enabled ->
+                                        if (enabled) onRequestLocationPermission()
+                                        viewModel.setAutoLocationEnabled(enabled)
+                                    },
+                                    onOpenCities = { showCitiesSheet = true },
+                                    onToggleMasterNotifications = { enabled ->
+                                        if (enabled) onRequestNotificationPermission()
+                                        viewModel.setNotificationsEnabled(enabled)
+                                    },
+                                    onUpdateAlarmPreferences = { transform ->
+                                        onRequestNotificationPermission()
+                                        viewModel.updateAlarmPreferences(transform)
+                                    },
+                                    onTogglePersistentNotification = { enabled ->
+                                        if (enabled) onRequestNotificationPermission()
+                                        viewModel.setPersistentNotificationEnabled(enabled)
+                                    },
+                                    onRequestNotificationPermission = onRequestNotificationPermission,
+                                    permissionRefreshTrigger = permissionRefreshTrigger,
+                                    onToggleAutoCalcMethod = viewModel::setAutoCalculationMethod,
+                                    onSelectCalculationMethod = viewModel::setCalculationMethod,
+                                    onToggleIsnaComparison = viewModel::setShowIsnaComparison,
+                                    onSelectAsrMethod = viewModel::setAsrMethod,
+                                    onSelectHighLatRule = viewModel::setHighLatitudeRule,
+                                    onToggleDaylightSaving = viewModel::setDaylightSavingEnabled,
+                                    onSetMinuteOffset = viewModel::setPrayerMinuteOffset,
+                                    onResetAdjustmentDefaults = viewModel::resetPrayerAdjustmentDefaults,
+                                    isCheckingForUpdates = checkingForUpdates,
+                                    onCheckForUpdates = {
+                                        if (!checkingForUpdates) {
+                                            checkingForUpdates = true
+                                            appScope.launch {
+                                                val result = AppUpdateManager.checkForUpdateDetailed()
+                                                checkingForUpdates = false
+                                                when (result) {
+                                                    is com.sakinah.app.data.update.UpdateCheckResult.Available -> {
+                                                        availableUpdate = result.info
+                                                    }
+                                                    is com.sakinah.app.data.update.UpdateCheckResult.UpToDate -> {
+                                                        val note = if (lang == AppLanguage.ARABIC) {
+                                                            "أنت تستخدم أحدث إصدار"
+                                                        } else {
+                                                            "You're on the latest version"
+                                                        }
+                                                        updateCheckNote = note
+                                                        delay(2600)
+                                                        if (updateCheckNote == note) updateCheckNote = null
+                                                    }
+                                                    is com.sakinah.app.data.update.UpdateCheckResult.Failed -> {
+                                                        val note = if (lang == AppLanguage.ARABIC) {
+                                                            "تعذّر التحقق من التحديثات حالياً"
+                                                        } else {
+                                                            "Couldn't check for updates right now"
+                                                        }
+                                                        updateCheckNote = note
+                                                        delay(3000)
+                                                        if (updateCheckNote == note) updateCheckNote = null
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
-                                }
-
-                                item(key = "home_reciters") {
-                                    val currentReciter = remember(quranProgress.selectedReciterId) {
-                                        QuranReciterCatalog.byId(quranProgress.selectedReciterId)
-                                    }
-                                    Box(modifier = belowFoldModifier) {
-                                        HomeRecitersSection(
-                                            reciterName = if (lang == AppLanguage.ARABIC) currentReciter.arabicName else currentReciter.englishName,
-                                            language = lang,
-                                            isRaining = isRaining,
-                                            onOpenReciters = { navigateToQuranReciters() }
-                                        )
-                                    }
-                                }
-
-                                item(key = "home_athkar") {
-                                    Box(modifier = belowFoldModifier) {
-                                        HomeAthkarQuickSection(
-                                            language = lang,
-                                            isRaining = isRaining,
-                                            onOpenMorning = { navigateToAthkarCollection("morning") },
-                                            onOpenEvening = { navigateToAthkarCollection("evening") },
-                                            onOpenSleep = { navigateToAthkarCollection("sleep") }
-                                        )
-                                    }
-                                }
-
-                                item(key = "daily_dua") {
-                                    Box(modifier = belowFoldModifier) {
-                                        HomeDailyDuaSection(
-                                            dua = dailyDua,
-                                            language = lang,
-                                            isRaining = isRaining,
-                                            onOpenDua = { navigateToMoreSubPage(MoreSubPage.DUA) }
-                                        )
-                                    }
-                                }
-
-                                item(key = "home_events") {
-                                    Box(modifier = belowFoldModifier) {
-                                        HomeIslamicEventsSection(
-                                            events = upcomingEvents.take(3),
-                                            language = lang,
-                                            useArabicNumerals = arNums,
-                                            isRaining = isRaining,
-                                            onViewAll = { navigateToMoreSubPage(MoreSubPage.EVENTS) }
-                                        )
-                                    }
-                                }
+                                )
                             }
                         }
-                    }
-
-                    SakinahPage.ATHKAR -> {
-                        AthkarPage(
-                            settings = state.settings,
-                            isRaining = isRaining,
-                            openCollectionIdRequest = athkarTargetCollectionId,
-                            openCollectionTrigger = athkarCollectionTrigger,
-                            returnOnSubPageBack = athkarReturnOnSubPageBack,
-                            onExitToPreviousTab = ::popBackTab
-                        )
-                    }
-
-                    SakinahPage.QURAN -> {
-                        val isNight = state.now.isBefore(state.schedule.fajr) || !state.now.isBefore(state.schedule.maghrib)
-                        QuranPage(
-                            settings = state.settings,
-                            schedule = state.schedule,
-                            todayDate = state.now.toLocalDate(),
-                            isNightTime = isNight,
-                            isRaining = isRaining,
-                            onDistractionFreeChange = { quranDistractionFree = it },
-                            onEnsureMasterNotifications = {
-                                onRequestNotificationPermission()
-                                viewModel.setNotificationsEnabled(true)
-                            },
-                            onUpdateAlarmPreferences = { transform ->
-                                onRequestNotificationPermission()
-                                viewModel.updateAlarmPreferences(transform)
-                            },
-                            openMushafTrigger = openMushafTrigger,
-                            openKhatmahTrigger = openKhatmahTrigger,
-                            openRecitersTrigger = openRecitersTrigger,
-                            returnOnSubPageBack = quranReturnOnSubPageBack,
-                            onExitToPreviousTab = ::popBackTab
-                        )
-                    }
-
-                    SakinahPage.MORE -> {
-                        MorePage(
-                            settings = state.settings,
-                            schedule = state.schedule,
-                            activePrayer = state.activePrayer,
-                            skyPhase = state.skyMoment.phase,
-                            quranProgress = quranProgress,
-                            hijriDate = state.hijriDate,
-                            qiblaInfo = state.qiblaInfo,
-                            compassAzimuthFlow = viewModel.compassAzimuth,
-                            todayDate = state.now.toLocalDate(),
-                            isRaining = isRaining,
-                            onSelectWidgetStyle = viewModel::setWidgetStyle,
-                            targetSubPage = moreTargetSubPage,
-                            targetSubPageTrigger = moreSubPageTrigger,
-                            returnOnSubPageBack = moreReturnOnSubPageBack,
-                            onExitToPreviousTab = ::popBackTab,
-                            onOpenSleepAthkar = { navigateToAthkarCollection("sleep") }
-                        )
-                    }
-
-                    SakinahPage.SETTINGS -> {
-                        SettingsPage(
-                            settings = state.settings,
-                            schedule = state.schedule,
-                            hijriDate = state.hijriDate,
-                            todayDate = state.now.toLocalDate(),
-                            isRaining = isRaining,
-                            scrollToLocationTrigger = scrollToLocationTrigger,
-                            openNotificationsTrigger = openAlarmsTrigger,
-                            onSelectLanguage = viewModel::setLanguage,
-                            onToggleArabicNumerals = viewModel::setUseArabicNumerals,
-                            onToggle24Hour = viewModel::setUse24HourFormat,
-                            onToggleHijriDate = viewModel::setShowHijriDate,
-                            onSetHijriOffset = viewModel::setHijriDayOffset,
-                            onToggleTomorrowPrayers = viewModel::setShowTomorrowPrayers,
-                            onToggleSupererogatory = viewModel::setShowSupererogatoryPrayers,
-                            onToggleAutoLocation = { enabled ->
-                                if (enabled) onRequestLocationPermission()
-                                viewModel.setAutoLocationEnabled(enabled)
-                            },
-                            onOpenCities = { showCitiesSheet = true },
-                            onToggleMasterNotifications = { enabled ->
-                                if (enabled) onRequestNotificationPermission()
-                                viewModel.setNotificationsEnabled(enabled)
-                            },
-                            onUpdateAlarmPreferences = { transform ->
-                                onRequestNotificationPermission()
-                                viewModel.updateAlarmPreferences(transform)
-                            },
-                            onTogglePersistentNotification = { enabled ->
-                                if (enabled) onRequestNotificationPermission()
-                                viewModel.setPersistentNotificationEnabled(enabled)
-                            },
-                            onRequestNotificationPermission = onRequestNotificationPermission,
-                            permissionRefreshTrigger = permissionRefreshTrigger,
-                            onToggleAutoCalcMethod = viewModel::setAutoCalculationMethod,
-                            onSelectCalculationMethod = viewModel::setCalculationMethod,
-                            onToggleIsnaComparison = viewModel::setShowIsnaComparison,
-                            onSelectAsrMethod = viewModel::setAsrMethod,
-                            onSelectHighLatRule = viewModel::setHighLatitudeRule,
-                            onToggleDaylightSaving = viewModel::setDaylightSavingEnabled,
-                            onSetMinuteOffset = viewModel::setPrayerMinuteOffset,
-                            onResetAdjustmentDefaults = viewModel::resetPrayerAdjustmentDefaults,
-                            isCheckingForUpdates = checkingForUpdates,
-                            onCheckForUpdates = {
-                                if (!checkingForUpdates) {
-                                    checkingForUpdates = true
-                                    appScope.launch {
-                                        val update = AppUpdateManager.checkForUpdate()
-                                        checkingForUpdates = false
-                                        if (update != null) {
-                                            availableUpdate = update
-                                        } else {
-                                            val note = if (lang == AppLanguage.ARABIC) {
-                                                "أنت تستخدم أحدث إصدار"
-                                            } else {
-                                                "You're on the latest version"
-                                            }
-                                            updateCheckNote = note
-                                            delay(2600)
-                                            if (updateCheckNote == note) updateCheckNote = null
-                                        }
-                                    }
-                                }
-                            }
-                        )
                     }
                 }
             }
@@ -663,18 +692,23 @@ fun SakinahApp(
                             SakinahPage.MORE -> {
                                 moreTargetSubPage = MoreSubPage.NONE
                                 moreReturnOnSubPageBack = false
-                                moreSubPageTrigger = if (activePage == SakinahPage.MORE) moreSubPageTrigger + 1 else 0
+                                moreSubPageTrigger += 1
                             }
                             SakinahPage.ATHKAR -> {
                                 athkarTargetCollectionId = null
                                 athkarReturnOnSubPageBack = false
                                 athkarCollectionTrigger = 0
+                                athkarResetTrigger += 1
                             }
                             SakinahPage.QURAN -> {
                                 openMushafTrigger = 0
                                 openKhatmahTrigger = 0
                                 openRecitersTrigger = 0
                                 quranReturnOnSubPageBack = false
+                                quranResetTrigger += 1
+                            }
+                            SakinahPage.SETTINGS -> {
+                                settingsResetTrigger += 1
                             }
                             else -> Unit
                         }
@@ -709,16 +743,37 @@ fun SakinahApp(
 }
 
 @Composable
+private fun KeepAliveTabLayer(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            if (visible) {
+                placeables.forEach { it.place(0, 0) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MinimalPrayerHero(
     state: SakinahUiState,
+    countdownActivePrayerFlow: kotlinx.coroutines.flow.StateFlow<ActivePrayerInfo>,
     onOpenLocationSettings: () -> Unit
 ) {
+    val activePrayer by countdownActivePrayerFlow.collectAsStateWithLifecycle()
     val lang = state.settings.language
     val arNums = state.settings.useArabicNumerals
     val strings = SakinahLocalization.strings(lang)
-    val nextPrayer = state.activePrayer.nextPrayerName
-    val currentPhase = state.activePrayer.currentPhaseName
-    val windowProgress = state.activePrayer.currentWindowProgress.coerceIn(0f, 1f)
+    val nextPrayer = activePrayer.nextPrayerName
+    val currentPhase = activePrayer.currentPhaseName
+    val windowProgress = activePrayer.currentWindowProgress.coerceIn(0f, 1f)
     val heroTextShadow = remember {
         Shadow(
             color = Color(0x8A061120),
@@ -767,6 +822,7 @@ private fun MinimalPrayerHero(
                 color = DimensionTokens.Bone,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Normal,
+                letterSpacing = 0.sp,
                 style = heroStyle
             )
 
@@ -782,6 +838,7 @@ private fun MinimalPrayerHero(
                 color = DimensionTokens.Bone,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Normal,
+                letterSpacing = 0.sp,
                 style = heroStyle
             )
         }
@@ -790,7 +847,7 @@ private fun MinimalPrayerHero(
 
         // Keep HH:MM:SS digits LTR even when whole screen is RTL
         val countdownText = SakinahLocalization.digits(
-            input = formatCountdown(state.activePrayer.remainingMillis),
+            input = formatCountdown(activePrayer.remainingMillis),
             language = lang,
             useArabicNumerals = arNums
         )
@@ -799,12 +856,10 @@ private fun MinimalPrayerHero(
                 text = countdownText,
                 color = DimensionTokens.SnowWhite,
                 fontFamily = InterDisplayFontFamily,
-                fontSize = 60.sp,
+                fontSize = 68.sp,
                 lineHeight = 68.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = if (arNums) 0.sp else (-1.2).sp,
-                maxLines = 1,
-                softWrap = false,
+                letterSpacing = 0.sp,
                 style = tnumDisplayStyle
             )
         }
@@ -812,7 +867,7 @@ private fun MinimalPrayerHero(
         Spacer(modifier = Modifier.height(8.dp))
 
         val formattedNextTime = SakinahLocalization.formatTime(
-            time = state.activePrayer.nextPrayerTime,
+            time = activePrayer.nextPrayerTime,
             use24Hour = state.settings.use24HourFormat,
             language = lang,
             useArabicNumerals = arNums
@@ -826,6 +881,7 @@ private fun MinimalPrayerHero(
                 color = DimensionTokens.SnowWhite,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
+                letterSpacing = 0.sp,
                 style = heroStyle
             )
             Text(
@@ -921,49 +977,45 @@ private fun HomeQuickAccessSection(
     language: AppLanguage,
     isRaining: Boolean,
     onOpenQibla: () -> Unit,
-    onOpenRuqyah: () -> Unit,
     onOpenDua: () -> Unit,
     onOpenTasbeeh: () -> Unit,
     onOpenMosques: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         HomeSectionHeader(title = if (isAr) "الوصول السريع" else "Quick Access")
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.fillMaxWidth()
         ) {
             QuickAccessTile(
                 iconRes = SakinahIcons.Compass,
                 label = if (isAr) "القبلة" else "Qibla",
                 isRaining = isRaining,
-                onClick = onOpenQibla
-            )
-            QuickAccessTile(
-                iconRes = SakinahIcons.ShieldCheck,
-                label = if (isAr) "الرقية" else "Ruqyah",
-                isRaining = isRaining,
-                onClick = onOpenRuqyah
+                onClick = onOpenQibla,
+                modifier = Modifier.weight(1f)
             )
             QuickAccessTile(
                 iconRes = SakinahIcons.HandsPraying,
                 label = if (isAr) "الأدعية" else "Dua",
                 isRaining = isRaining,
-                onClick = onOpenDua
+                onClick = onOpenDua,
+                modifier = Modifier.weight(1f)
             )
             QuickAccessTile(
                 iconRes = SakinahIcons.CirclesFour,
                 label = if (isAr) "التسبيح" else "Tasbeeh",
                 isRaining = isRaining,
-                onClick = onOpenTasbeeh
+                onClick = onOpenTasbeeh,
+                modifier = Modifier.weight(1f)
             )
             QuickAccessTile(
                 iconRes = SakinahIcons.Mosque,
                 label = if (isAr) "المساجد" else "Mosques",
                 isRaining = isRaining,
-                onClick = onOpenMosques
+                onClick = onOpenMosques,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -974,20 +1026,22 @@ private fun QuickAccessTile(
     @DrawableRes iconRes: Int,
     label: String,
     @Suppress("UNUSED_PARAMETER") isRaining: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val tileShape = RoundedCornerShape(16.dp)
+    val tileShape = RoundedCornerShape(18.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .width(72.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = modifier
+            .clip(tileShape)
             .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(62.dp)
+                .size(68.dp)
                 .clip(tileShape)
                 .background(DimensionTokens.GlassCardBase)
                 .background(DimensionTokens.GlassCardFrosted)
@@ -997,13 +1051,13 @@ private fun QuickAccessTile(
                 painter = painterResource(id = iconRes),
                 contentDescription = label,
                 tint = DimensionTokens.SnowWhite,
-                modifier = Modifier.size(23.dp)
+                modifier = Modifier.size(25.dp)
             )
         }
         Text(
             text = label,
             color = DimensionTokens.Bone,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

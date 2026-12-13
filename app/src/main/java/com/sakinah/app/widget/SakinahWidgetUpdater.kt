@@ -233,6 +233,15 @@ object SakinahWidgetUpdater {
         }
     }
 
+    private fun localizedWidgetCity(settings: UserSettings): String {
+        val raw = settings.selectedLocation.name
+        return if (raw == "Set Location") {
+            if (settings.language == AppLanguage.ARABIC) "تحديد الموقع" else "Set Location"
+        } else {
+            raw
+        }
+    }
+
     fun renderNextPrayerWidget(
         context: Context,
         manager: AppWidgetManager,
@@ -251,23 +260,29 @@ object SakinahWidgetUpdater {
         val arNums = settings.useArabicNumerals
         val isAr = lang == AppLanguage.ARABIC
 
-        views.setTextViewText(R.id.np_city, settings.selectedLocation.name)
-        views.setTextViewText(R.id.np_eyebrow, if (isAr) "الصلاة القادمة" else "Next Prayer")
-        views.setTextViewText(R.id.np_prayer_name, active.nextPrayerName.localizedName(lang))
-        views.setTextViewText(
-            R.id.np_prayer_time,
-            SakinahLocalization.formatTime(active.nextPrayerTime, settings.use24HourFormat, lang, arNums)
+        val hijri = HijriDateFormatter.format(now.toLocalDate(), settings.hijriDayOffset)
+        val hijriShort = if (settings.showHijriDate) SakinahLocalization.formatHijriShort(hijri, lang, arNums) else ""
+        val sizeDp = SakinahWidgetCanvasRenderer.resolveWidgetSizeDp(context, manager, appWidgetId, 160f, 150f)
+        val bmp = SakinahWidgetCanvasRenderer.renderNextPrayer(
+            context = context,
+            sizeDp = sizeDp,
+            cityName = localizedWidgetCity(settings),
+            eyebrow = if (isAr) "الصلاة القادمة" else "Next Prayer",
+            prayerName = active.nextPrayerName.localizedName(lang),
+            prayerTime = SakinahLocalization.formatTime(active.nextPrayerTime, settings.use24HourFormat, lang, arNums),
+            hijriShort = hijriShort,
+            isAr = isAr
         )
+        views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
         val remainingMs = Duration.between(now, active.nextPrayerTime).toMillis().coerceAtLeast(1_000L)
-        views.setChronometerCountDown(R.id.np_countdown, true)
-        views.setChronometer(R.id.np_countdown, SystemClock.elapsedRealtime() + remainingMs, null, true)
-
-        val hijri = HijriDateFormatter.format(now.toLocalDate(), settings.hijriDayOffset)
-        views.setTextViewText(
-            R.id.np_hijri,
-            if (settings.showHijriDate) SakinahLocalization.formatHijriShort(hijri, lang, arNums) else ""
-        )
+        val targetBase = SystemClock.elapsedRealtime() + remainingMs
+        val activeChronoId = if (isAr) R.id.np_countdown_rtl else R.id.np_countdown_ltr
+        val hiddenChronoId = if (isAr) R.id.np_countdown_ltr else R.id.np_countdown_rtl
+        views.setViewVisibility(activeChronoId, View.VISIBLE)
+        views.setViewVisibility(hiddenChronoId, View.GONE)
+        views.setChronometerCountDown(activeChronoId, true)
+        views.setChronometer(activeChronoId, targetBase, null, true)
 
         views.setOnClickPendingIntent(R.id.widget_root, launchAppPendingIntent(context, DEST_HOME, 8100 + appWidgetId))
         manager.updateAppWidget(appWidgetId, views)
@@ -289,38 +304,32 @@ object SakinahWidgetUpdater {
         val active = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
         val lang = settings.language
         val arNums = settings.useArabicNumerals
+        val isAr = lang == AppLanguage.ARABIC
 
         val hijri = HijriDateFormatter.format(now.toLocalDate(), settings.hijriDayOffset)
-        views.setTextViewText(R.id.ps_city, settings.selectedLocation.name)
-        views.setTextViewText(R.id.ps_hijri, SakinahLocalization.formatHijriFull(hijri, lang, arNums))
-        views.setTextViewText(R.id.ps_next_label, active.nextPrayerName.localizedName(lang))
+        val sizeDp = SakinahWidgetCanvasRenderer.resolveWidgetSizeDp(context, manager, appWidgetId, 330f, 150f)
+        val bmp = SakinahWidgetCanvasRenderer.renderPrayerSchedule(
+            context = context,
+            sizeDp = sizeDp,
+            cityName = localizedWidgetCity(settings),
+            hijriFull = SakinahLocalization.formatHijriFull(hijri, lang, arNums),
+            schedule = schedule,
+            activePrayer = active,
+            settings = settings
+        )
+        views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
         val remainingMs = Duration.between(now, active.nextPrayerTime).toMillis().coerceAtLeast(1_000L)
-        views.setChronometerCountDown(R.id.ps_countdown, true)
-        views.setChronometer(R.id.ps_countdown, SystemClock.elapsedRealtime() + remainingMs, null, true)
-
-        val slots = listOf(
-            Triple(PrayerName.FAJR, Triple(R.id.ps_col_fajr, R.id.ps_lbl_fajr, R.id.ps_time_fajr), schedule.fajr),
-            Triple(PrayerName.SUNRISE, Triple(R.id.ps_col_sunrise, R.id.ps_lbl_sunrise, R.id.ps_time_sunrise), schedule.sunrise),
-            Triple(PrayerName.DHUHR, Triple(R.id.ps_col_dhuhr, R.id.ps_lbl_dhuhr, R.id.ps_time_dhuhr), schedule.dhuhr),
-            Triple(PrayerName.ASR, Triple(R.id.ps_col_asr, R.id.ps_lbl_asr, R.id.ps_time_asr), schedule.asr),
-            Triple(PrayerName.MAGHRIB, Triple(R.id.ps_col_maghrib, R.id.ps_lbl_maghrib, R.id.ps_time_maghrib), schedule.maghrib),
-            Triple(PrayerName.ISHA, Triple(R.id.ps_col_isha, R.id.ps_lbl_isha, R.id.ps_time_isha), schedule.isha)
-        )
-
-        val compactPattern = if (settings.use24HourFormat) "HH:mm" else "h:mm"
-        val formatter = DateTimeFormatter.ofPattern(compactPattern, Locale.US)
-
-        for ((prayer, ids, time) in slots) {
-            val (colId, lblId, timeId) = ids
-            val isNext = active.nextPrayerName == prayer
-            views.setInt(colId, "setBackgroundResource", if (isNext) R.drawable.widget_pill_active else 0)
-            views.setTextViewText(lblId, prayer.localizedName(lang))
-            views.setTextColor(lblId, if (isNext) 0xFFFFFFFF.toInt() else 0xFFB8B8B8.toInt())
-            val formatted = SakinahLocalization.digits(time.format(formatter), lang, arNums)
-            views.setTextViewText(timeId, formatted)
-            views.setTextColor(timeId, if (isNext) 0xFFFFFFFF.toInt() else 0xFFEDEDED.toInt())
-        }
+        val targetBase = SystemClock.elapsedRealtime() + remainingMs
+        val activePillId = if (isAr) R.id.ps_pill_rtl else R.id.ps_pill_ltr
+        val hiddenPillId = if (isAr) R.id.ps_pill_ltr else R.id.ps_pill_rtl
+        val activeLblId = if (isAr) R.id.ps_next_label_rtl else R.id.ps_next_label_ltr
+        val activeChronoId = if (isAr) R.id.ps_countdown_rtl else R.id.ps_countdown_ltr
+        views.setViewVisibility(activePillId, View.VISIBLE)
+        views.setViewVisibility(hiddenPillId, View.GONE)
+        views.setTextViewText(activeLblId, active.nextPrayerName.localizedName(lang))
+        views.setChronometerCountDown(activeChronoId, true)
+        views.setChronometer(activeChronoId, targetBase, null, true)
 
         views.setOnClickPendingIntent(R.id.widget_root, launchAppPendingIntent(context, DEST_HOME, 8200 + appWidgetId))
         manager.updateAppWidget(appWidgetId, views)
@@ -342,76 +351,33 @@ object SakinahWidgetUpdater {
         val active = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
         val lang = settings.language
         val arNums = settings.useArabicNumerals
-        val strings = SakinahLocalization.strings(lang)
+        val isAr = lang == AppLanguage.ARABIC
 
         val hijri = HijriDateFormatter.format(now.toLocalDate(), settings.hijriDayOffset)
-        views.setTextViewText(R.id.ap_city, settings.selectedLocation.name)
-        views.setTextViewText(R.id.ap_hijri, SakinahLocalization.formatHijriFull(hijri, lang, arNums))
-        views.setTextViewText(R.id.ap_next_label, active.nextPrayerName.localizedName(lang))
+        val sizeDp = SakinahWidgetCanvasRenderer.resolveWidgetSizeDp(context, manager, appWidgetId, 330f, 240f)
+        val bmp = SakinahWidgetCanvasRenderer.renderAllPrayersExtended(
+            context = context,
+            sizeDp = sizeDp,
+            cityName = localizedWidgetCity(settings),
+            hijriFull = SakinahLocalization.formatHijriFull(hijri, lang, arNums),
+            now = now,
+            schedule = schedule,
+            activePrayer = active,
+            settings = settings
+        )
+        views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
         val remainingMs = Duration.between(now, active.nextPrayerTime).toMillis().coerceAtLeast(1_000L)
-        views.setChronometerCountDown(R.id.ap_countdown, true)
-        views.setChronometer(R.id.ap_countdown, SystemClock.elapsedRealtime() + remainingMs, null, true)
-
-        val primarySlots = listOf(
-            Triple(PrayerName.FAJR, Triple(R.id.ap_row_fajr, R.id.ap_lbl_fajr, R.id.ap_time_fajr), schedule.fajr),
-            Triple(PrayerName.SUNRISE, Triple(R.id.ap_row_sunrise, R.id.ap_lbl_sunrise, R.id.ap_time_sunrise), schedule.sunrise),
-            Triple(PrayerName.DHUHR, Triple(R.id.ap_row_dhuhr, R.id.ap_lbl_dhuhr, R.id.ap_time_dhuhr), schedule.dhuhr),
-            Triple(PrayerName.ASR, Triple(R.id.ap_row_asr, R.id.ap_lbl_asr, R.id.ap_time_asr), schedule.asr),
-            Triple(PrayerName.MAGHRIB, Triple(R.id.ap_row_maghrib, R.id.ap_lbl_maghrib, R.id.ap_time_maghrib), schedule.maghrib),
-            Triple(PrayerName.ISHA, Triple(R.id.ap_row_isha, R.id.ap_lbl_isha, R.id.ap_time_isha), schedule.isha)
-        )
-
-        for ((prayer, ids, time) in primarySlots) {
-            val (rowId, lblId, timeId) = ids
-            val isNext = active.nextPrayerName == prayer
-            val isPassed = !isNext && !time.isAfter(now)
-            views.setInt(rowId, "setBackgroundResource", if (isNext) R.drawable.widget_pill_active else 0)
-            views.setTextViewText(lblId, prayer.localizedName(lang))
-            val color = when {
-                isNext -> 0xFFFFFFFF.toInt()
-                isPassed -> 0x70EDEDED.toInt()
-                else -> 0xFFEDEDED.toInt()
-            }
-            views.setTextColor(lblId, color)
-            views.setTextViewText(
-                timeId,
-                SakinahLocalization.formatTime(time, settings.use24HourFormat, lang, arNums)
-            )
-            views.setTextColor(timeId, color)
-        }
-
-        // Supererogatory column (Sunnah header + Dhuha, First Third, Midnight, Qiyam, Witr)
-        views.setTextViewText(R.id.ap_sunnah_header, if (lang == AppLanguage.ARABIC) "النوافل" else "Sunnah")
-
-        views.setTextViewText(R.id.ap_lbl_duha, strings.duhaRowTitle)
-        views.setTextViewText(
-            R.id.ap_time_duha,
-            "≈ ${SakinahLocalization.formatTime(schedule.duhaStart, settings.use24HourFormat, lang, arNums)}"
-        )
-
-        views.setTextViewText(R.id.ap_lbl_first_third, strings.firstThirdRowTitle)
-        views.setTextViewText(
-            R.id.ap_time_first_third,
-            "≈ ${SakinahLocalization.formatTime(schedule.firstThirdOfNight, settings.use24HourFormat, lang, arNums)}"
-        )
-
-        views.setTextViewText(R.id.ap_lbl_midnight, strings.midnightRowTitle)
-        views.setTextViewText(
-            R.id.ap_time_midnight,
-            "≈ ${SakinahLocalization.formatTime(schedule.islamicMidnight, settings.use24HourFormat, lang, arNums)}"
-        )
-
-        views.setTextViewText(R.id.ap_lbl_qiyam, strings.qiyamRowTitle)
-        views.setTextViewText(
-            R.id.ap_time_qiyam,
-            "≈ ${SakinahLocalization.formatTime(schedule.lastThirdOfNight, settings.use24HourFormat, lang, arNums)}"
-        )
-
-        val witrStart = SakinahLocalization.formatTime(schedule.isha.plusMinutes(30), settings.use24HourFormat, lang, arNums)
-        val witrEnd = SakinahLocalization.formatTime(schedule.nextDayFajr, settings.use24HourFormat, lang, arNums)
-        views.setTextViewText(R.id.ap_lbl_witr, strings.witrRowTitle)
-        views.setTextViewText(R.id.ap_time_witr, "≈ $witrStart – $witrEnd")
+        val targetBase = SystemClock.elapsedRealtime() + remainingMs
+        val activePillId = if (isAr) R.id.ap_pill_rtl else R.id.ap_pill_ltr
+        val hiddenPillId = if (isAr) R.id.ap_pill_ltr else R.id.ap_pill_rtl
+        val activeLblId = if (isAr) R.id.ap_next_label_rtl else R.id.ap_next_label_ltr
+        val activeChronoId = if (isAr) R.id.ap_countdown_rtl else R.id.ap_countdown_ltr
+        views.setViewVisibility(activePillId, View.VISIBLE)
+        views.setViewVisibility(hiddenPillId, View.GONE)
+        views.setTextViewText(activeLblId, active.nextPrayerName.localizedName(lang))
+        views.setChronometerCountDown(activeChronoId, true)
+        views.setChronometer(activeChronoId, targetBase, null, true)
 
         views.setOnClickPendingIntent(R.id.widget_root, launchAppPendingIntent(context, DEST_HOME, 8250 + appWidgetId))
         manager.updateAppWidget(appWidgetId, views)
@@ -430,13 +396,15 @@ object SakinahWidgetUpdater {
 
         val now = ZonedDateTime.now(settings.selectedLocation.zone)
         val dua = DuaRuqyahCatalog.dailyDuaFor(now.toLocalDate())
-        val lang = settings.language
-        val isAr = lang == AppLanguage.ARABIC
-
-        views.setTextViewText(R.id.dua_eyebrow, if (isAr) "دعاء اليوم" else "Daily Dua")
-        views.setTextViewText(R.id.dua_app_tag, if (isAr) "سكينة" else "Sakinah")
-        views.setTextViewText(R.id.dua_arabic_text, dua.arabicText)
-        views.setTextViewText(R.id.dua_source, dua.localizedSource(lang))
+        val sizeDp = SakinahWidgetCanvasRenderer.resolveWidgetSizeDp(context, manager, appWidgetId, 330f, 145f)
+        val bmp = SakinahWidgetCanvasRenderer.renderDailyDua(
+            context = context,
+            sizeDp = sizeDp,
+            duaArabicText = dua.arabicText,
+            duaSource = dua.localizedSource(settings.language),
+            lang = settings.language
+        )
+        views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
         views.setOnClickPendingIntent(R.id.widget_root, launchAppPendingIntent(context, DEST_DUA, 8300 + appWidgetId))
         manager.updateAppWidget(appWidgetId, views)
@@ -454,72 +422,14 @@ object SakinahWidgetUpdater {
         val style = getEffectiveStyleForWidget(context, appWidgetId, settings.widgetStyle)
         views.setInt(R.id.widget_root, "setBackgroundResource", backgroundDrawableFor(style, phase))
 
-        val lang = settings.language
-        val arNums = settings.useArabicNumerals
-        val isAr = lang == AppLanguage.ARABIC
-        val qStrings = QuranLocalization.strings(lang)
-        fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
-
-        views.setTextViewText(R.id.qr_eyebrow, if (isAr) "الختمة" else "Khatmah")
-
-        if (progress.khatmahActive) {
-            val goalReached = progress.isTodayWirdGoalReached
-            val badgeText = if (goalReached) {
-                if (isAr) "اكتمل الورد" else "Goal Complete"
-            } else {
-                dig("${progress.todayWirdCompletedCount}/${progress.todayWirdTotalPages}")
-            }
-            views.setViewVisibility(R.id.qr_page_badge, View.VISIBLE)
-            views.setTextViewText(R.id.qr_page_badge, badgeText)
-
-            val pagesRange = dig(
-                if (isAr) "صفحات ${progress.todayWirdStartPage}–${progress.todayWirdEndPage}"
-                else "Pages ${progress.todayWirdStartPage}–${progress.todayWirdEndPage}"
-            )
-            views.setTextViewText(R.id.qr_surah_name, pagesRange)
-
-            val daysLeft = progress.khatmahDaysLeft
-            val daysLeftText = when {
-                daysLeft <= 0 -> if (isAr) "اليوم الأخير" else "Final day"
-                daysLeft == 1 -> if (isAr) "متبقي يوم واحد" else "1 day left"
-                else -> if (isAr) "متبقي $daysLeft يوماً" else "$daysLeft days left"
-            }
-            val paceText = when {
-                progress.khatmahPagesAhead > 0 -> {
-                    val n = progress.khatmahPagesAhead
-                    if (isAr) "متقدم بـ $n صفحة" else "Ahead by $n ${if (n == 1) "page" else "pages"}"
-                }
-                progress.khatmahPagesBehindPrior > 0 -> {
-                    val behind = progress.khatmahPagesBehindPrior
-                    val toTarget = progress.khatmahPagesToDailyTarget
-                    if (isAr) "متأخر بـ $behind · متبقي $toTarget للهدف"
-                    else "Behind by $behind · $toTarget to target"
-                }
-                progress.khatmahPagesToDailyTarget == 0 -> {
-                    if (isAr) "على المسار اليومي" else "On target"
-                }
-                else -> {
-                    val toTarget = progress.khatmahPagesToDailyTarget
-                    if (isAr) "متبقي $toTarget صفحة لورد اليوم"
-                    else "$toTarget ${if (toTarget == 1) "page" else "pages"} to target"
-                }
-            }
-            views.setTextViewText(R.id.qr_subtitle, dig("$daysLeftText · $paceText"))
-
-            val done = progress.khatmahCompletedPages.size.coerceIn(0, 604)
-            views.setViewVisibility(R.id.qr_progress_section, View.VISIBLE)
-            views.setTextViewText(R.id.qr_progress_label, qStrings.quranKhatmahProgressLabel)
-            views.setTextViewText(R.id.qr_progress_value, dig("$done / 604"))
-            views.setProgressBar(R.id.qr_progress_bar, 604, done, false)
-        } else {
-            views.setViewVisibility(R.id.qr_page_badge, View.GONE)
-            views.setTextViewText(R.id.qr_surah_name, if (isAr) "ابدأ ختمة" else "Start a Khatmah")
-            views.setTextViewText(
-                R.id.qr_subtitle,
-                if (isAr) "اضغط لتحديد خطة الختمة اليومية" else "Tap to set your daily Quran goal"
-            )
-            views.setViewVisibility(R.id.qr_progress_section, View.GONE)
-        }
+        val sizeDp = SakinahWidgetCanvasRenderer.resolveWidgetSizeDp(context, manager, appWidgetId, 330f, 150f)
+        val bmp = SakinahWidgetCanvasRenderer.renderQuranProgress(
+            context = context,
+            sizeDp = sizeDp,
+            progress = progress,
+            settings = settings
+        )
+        views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
         views.setOnClickPendingIntent(R.id.widget_root, launchAppPendingIntent(context, DEST_KHATMAH, 8400 + appWidgetId))
         manager.updateAppWidget(appWidgetId, views)
@@ -544,15 +454,25 @@ object SakinahWidgetUpdater {
         val isAr = lang == AppLanguage.ARABIC
         fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
 
-        views.setTextViewText(R.id.ts_title, if (isAr) "التسبيح" else "Tasbeeh")
-        views.setTextViewText(R.id.ts_phrase, tasbeehPhrases[phraseIdx])
-        views.setTextViewText(R.id.ts_count, dig(count.toString()))
-        views.setTextViewText(R.id.ts_target, dig("$count / 33"))
+        val sizeDp = SakinahWidgetCanvasRenderer.resolveWidgetSizeDp(context, manager, appWidgetId, 160f, 150f)
+        val bmp = SakinahWidgetCanvasRenderer.renderTasbeeh(
+            context = context,
+            sizeDp = sizeDp,
+            title = if (isAr) "التسبيح" else "Tasbeeh",
+            phrase = tasbeehPhrases[phraseIdx],
+            countText = dig(count.toString()),
+            targetText = dig("$count / 33"),
+            isAr = isAr
+        )
+        views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
-        // Tap title to open full Tasbeeh screen; tap main counter area to increment +1; tap reset icon to zero
-        views.setOnClickPendingIntent(R.id.ts_title, launchAppPendingIntent(context, DEST_TASBEEH, 8500 + appWidgetId))
+        val activeResetId = if (isAr) R.id.ts_reset_btn_rtl else R.id.ts_reset_btn_ltr
+        val hiddenResetId = if (isAr) R.id.ts_reset_btn_ltr else R.id.ts_reset_btn_rtl
+        views.setViewVisibility(activeResetId, View.VISIBLE)
+        views.setViewVisibility(hiddenResetId, View.GONE)
+
         views.setOnClickPendingIntent(R.id.ts_tap_area, tasbeehActionPendingIntent(context, ACTION_TASBEEH_INCREMENT, 8600 + appWidgetId))
-        views.setOnClickPendingIntent(R.id.ts_reset_btn, tasbeehActionPendingIntent(context, ACTION_TASBEEH_RESET, 8700 + appWidgetId))
+        views.setOnClickPendingIntent(activeResetId, tasbeehActionPendingIntent(context, ACTION_TASBEEH_RESET, 8700 + appWidgetId))
 
         manager.updateAppWidget(appWidgetId, views)
     }

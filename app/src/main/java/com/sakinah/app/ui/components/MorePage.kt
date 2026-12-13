@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -108,8 +110,10 @@ fun MorePage(
     hijriDate: HijriDateFormatter.HijriDateInfo,
     qiblaInfo: QiblaInfo,
     compassAzimuthFlow: kotlinx.coroutines.flow.StateFlow<Float?>,
+    compassAvailable: Boolean = true,
     todayDate: LocalDate,
     isRaining: Boolean,
+    isActive: Boolean = true,
     onSelectWidgetStyle: (WidgetStyle) -> Unit,
     targetSubPage: MoreSubPage = MoreSubPage.NONE,
     targetSubPageTrigger: Int = 0,
@@ -118,13 +122,19 @@ fun MorePage(
     onOpenSleepAthkar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var activeSubPage by remember { mutableStateOf(MoreSubPage.NONE) }
-    var openedViaShortcut by remember { mutableStateOf(false) }
+    var activeSubPage by remember {
+        mutableStateOf(if (targetSubPageTrigger > 0) targetSubPage else MoreSubPage.NONE)
+    }
+    var openedViaShortcut by remember {
+        mutableStateOf(targetSubPageTrigger > 0 && returnOnSubPageBack && targetSubPage != MoreSubPage.NONE)
+    }
+    var lastSubPageTrigger by remember { mutableIntStateOf(targetSubPageTrigger) }
     var rosaryTarget by remember { mutableStateOf(RosaryTarget.TARGET_33) }
     var rosaryCount by remember { mutableIntStateOf(0) }
     var rosaryRounds by remember { mutableIntStateOf(0) }
 
-    androidx.compose.runtime.LaunchedEffect(targetSubPageTrigger) {
+    if (targetSubPageTrigger != lastSubPageTrigger) {
+        lastSubPageTrigger = targetSubPageTrigger
         if (targetSubPageTrigger > 0) {
             activeSubPage = targetSubPage
             openedViaShortcut = returnOnSubPageBack && targetSubPage != MoreSubPage.NONE
@@ -144,24 +154,25 @@ fun MorePage(
         }
     }
 
-    BackHandler(enabled = activeSubPage != MoreSubPage.NONE) {
+    BackHandler(enabled = isActive && activeSubPage != MoreSubPage.NONE) {
         handleSubPageBack()
     }
 
-    Crossfade(
-        targetState = activeSubPage,
-        label = "more_subpage_crossfade",
-        modifier = modifier.fillMaxSize()
-    ) { subPage ->
-        when (subPage) {
+    Box(modifier = modifier.fillMaxSize()) {
+        when (activeSubPage) {
             MoreSubPage.QIBLA -> {
-                val compassAzimuth by compassAzimuthFlow.collectAsStateWithLifecycle()
+                val compassAzimuth by if (isActive && compassAvailable) {
+                    compassAzimuthFlow.collectAsStateWithLifecycle()
+                } else {
+                    remember { mutableStateOf<Float?>(null) }
+                }
                 QiblaPage(
                     location = settings.selectedLocation,
                     qiblaInfo = qiblaInfo,
                     language = settings.language,
                     useArabicNumerals = settings.useArabicNumerals,
                     compassAzimuth = compassAzimuth,
+                    compassAvailable = compassAvailable,
                     isRaining = isRaining,
                     onBack = ::handleSubPageBack
                 )
@@ -172,6 +183,7 @@ fun MorePage(
                     language = settings.language,
                     useArabicNumerals = settings.useArabicNumerals,
                     isRaining = isRaining,
+                    isActive = isActive,
                     onOpenSleepAthkar = onOpenSleepAthkar,
                     onBack = ::handleSubPageBack
                 )
@@ -182,6 +194,7 @@ fun MorePage(
                     language = settings.language,
                     useArabicNumerals = settings.useArabicNumerals,
                     isRaining = isRaining,
+                    isActive = isActive,
                     onBack = ::handleSubPageBack
                 )
             }
@@ -295,158 +308,169 @@ private fun MoreHubPage(
         "$name · $countdown"
     } ?: ""
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-            Text(
-                text = strings.appName,
-                color = DimensionTokens.Ash,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = strings.moreTitle,
-                color = DimensionTokens.SnowWhite,
-                fontFamily = InterDisplayFontFamily,
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp
-            )
+        item(key = "more_header") {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(
+                    text = strings.appName,
+                    color = DimensionTokens.Ash,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = strings.moreTitle,
+                    color = DimensionTokens.SnowWhite,
+                    fontFamily = InterDisplayFontFamily,
+                    fontSize = 44.sp,
+                    lineHeight = 46.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp
+                )
+            }
         }
 
-        HorizontalDivider(thickness = 1.dp, color = DimensionTokens.HairlineDivider)
-
-        // 2-column frosted monochrome grid matching Screenshot 2
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MoreGridCard(
-                iconRes = SakinahIcons.Compass,
-                title = strings.qiblaTitle,
-                subtitle = if (isAr) "اتجاه القبلة والبوصلة" else "Qibla direction & compass",
-                isRaining = isRaining,
-                onClick = onOpenQibla,
-                modifier = Modifier.weight(1f)
-            )
-            MoreGridCard(
-                iconRes = SakinahIcons.ShieldCheck,
-                title = if (isAr) "الرقية الشرعية" else "Ruqyah",
-                subtitle = if (isAr) "قراءة من القرآن والسنة" else "Guided Quran & Sunnah",
-                isRaining = isRaining,
-                onClick = onOpenRuqyah,
-                modifier = Modifier.weight(1f)
-            )
+        item(key = "more_divider") {
+            HorizontalDivider(thickness = 1.dp, color = DimensionTokens.HairlineDivider)
         }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MoreGridCard(
-                iconRes = SakinahIcons.HandsPraying,
-                title = if (isAr) "الأدعية" else "Dua",
-                subtitle = if (isAr) "تصفّح الأدعية حسب الموضوع" else "Browse supplications",
-                isRaining = isRaining,
-                onClick = onOpenDua,
-                modifier = Modifier.weight(1f)
-            )
-            MoreGridCard(
-                iconRes = SakinahIcons.CirclesFour,
-                title = strings.rosaryTitle,
-                subtitle = rosarySummary,
-                isRaining = isRaining,
-                onClick = onOpenRosary,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MoreGridCard(
-                iconRes = SakinahIcons.Mosque,
-                title = if (isAr) "المساجد القريبة" else "Nearby Mosques",
-                subtitle = if (isAr) "ابحث عن المساجد القريبة" else "Find nearby mosques",
-                isRaining = isRaining,
-                onClick = onOpenNearbyMosques,
-                modifier = Modifier.weight(1f)
-            )
-            MoreGridCard(
-                iconRes = SakinahIcons.CalendarDots,
-                title = strings.eventsTitle,
-                subtitle = eventsSummary.ifBlank { if (isAr) "المناسبات الهجرية" else "Upcoming Hijri events" },
-                isRaining = isRaining,
-                onClick = onOpenEvents,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Full-width Home Screen Widgets entry card
-        SakinahGlassCard(
-            isRaining = isRaining,
-            onClick = onOpenWidgets,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // 2-column frosted monochrome grid
+        item(key = "more_row_1") {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val badgeShape = RoundedCornerShape(12.dp)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(badgeShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, DimensionTokens.HairlineBorder, badgeShape)
-                ) {
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.SquaresFour),
-                        contentDescription = null,
-                        tint = DimensionTokens.SnowWhite,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isAr) "ودجت الشاشة الرئيسية" else "Home Screen Widgets",
-                        color = DimensionTokens.SnowWhite,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isAr) {
-                            "${widgetStyle.localizedLabel(language)} · المظهر وإضافة الأدوات"
-                        } else {
-                            "${widgetStyle.localizedLabel(language)} · Style & add widgets"
-                        },
-                        color = DimensionTokens.Ash,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    painter = painterResource(id = SakinahIcons.CaretRight),
-                    contentDescription = null,
-                    tint = DimensionTokens.Ash,
-                    modifier = Modifier.size(18.dp)
+                MoreGridCard(
+                    iconRes = SakinahIcons.Compass,
+                    title = strings.qiblaTitle,
+                    subtitle = if (isAr) "اتجاه القبلة والبوصلة" else "Qibla direction & compass",
+                    isRaining = isRaining,
+                    onClick = onOpenQibla,
+                    modifier = Modifier.weight(1f)
                 )
+                MoreGridCard(
+                    iconRes = SakinahIcons.ShieldCheck,
+                    title = if (isAr) "الرقية الشرعية" else "Ruqyah",
+                    subtitle = if (isAr) "قراءة من القرآن والسنة" else "Guided Quran & Sunnah",
+                    isRaining = isRaining,
+                    onClick = onOpenRuqyah,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        item(key = "more_row_2") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                MoreGridCard(
+                    iconRes = SakinahIcons.HandsPraying,
+                    title = if (isAr) "الأدعية" else "Dua",
+                    subtitle = if (isAr) "تصفّح الأدعية حسب الموضوع" else "Browse supplications",
+                    isRaining = isRaining,
+                    onClick = onOpenDua,
+                    modifier = Modifier.weight(1f)
+                )
+                MoreGridCard(
+                    iconRes = SakinahIcons.CirclesFour,
+                    title = strings.rosaryTitle,
+                    subtitle = rosarySummary,
+                    isRaining = isRaining,
+                    onClick = onOpenRosary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        item(key = "more_row_3") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                MoreGridCard(
+                    iconRes = SakinahIcons.Mosque,
+                    title = if (isAr) "المساجد القريبة" else "Nearby Mosques",
+                    subtitle = if (isAr) "ابحث عن المساجد القريبة" else "Find nearby mosques",
+                    isRaining = isRaining,
+                    onClick = onOpenNearbyMosques,
+                    modifier = Modifier.weight(1f)
+                )
+                MoreGridCard(
+                    iconRes = SakinahIcons.CalendarDots,
+                    title = strings.eventsTitle,
+                    subtitle = eventsSummary.ifBlank { if (isAr) "المناسبات الهجرية" else "Upcoming Hijri events" },
+                    isRaining = isRaining,
+                    onClick = onOpenEvents,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Full-width Home Screen Widgets entry card
+        item(key = "more_widgets_card") {
+            SakinahGlassCard(
+                isRaining = isRaining,
+                onClick = onOpenWidgets,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val badgeShape = RoundedCornerShape(12.dp)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(badgeShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, DimensionTokens.HairlineBorder, badgeShape)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = SakinahIcons.SquaresFour),
+                            contentDescription = null,
+                            tint = DimensionTokens.SnowWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isAr) "ودجت الشاشة الرئيسية" else "Home Screen Widgets",
+                            color = DimensionTokens.SnowWhite,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isAr) {
+                                "${widgetStyle.localizedLabel(language)} · المظهر وإضافة الأدوات"
+                            } else {
+                                "${widgetStyle.localizedLabel(language)} · Style & add widgets"
+                            },
+                            color = DimensionTokens.Ash,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(id = SakinahIcons.CaretRight),
+                        contentDescription = null,
+                        tint = DimensionTokens.Ash,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

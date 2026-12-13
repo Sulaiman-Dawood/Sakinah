@@ -70,10 +70,12 @@ fun QiblaPage(
     language: AppLanguage,
     useArabicNumerals: Boolean,
     compassAzimuth: Float?,
+    compassAvailable: Boolean = true,
     isRaining: Boolean,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val isAr = language == AppLanguage.ARABIC
     val strings = SakinahLocalization.strings(language)
     val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
     val bearingDeg = qiblaInfo.bearingDegrees.roundToInt()
@@ -142,6 +144,56 @@ fun QiblaPage(
         }
 
         HorizontalDivider(thickness = 1.dp, color = DimensionTokens.HairlineDivider)
+
+        if (!compassAvailable) {
+            SakinahGlassCard(
+                isRaining = isRaining,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 28.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        Icon(
+                            painter = painterResource(id = SakinahIcons.Compass),
+                            contentDescription = null,
+                            tint = DimensionTokens.Bone,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Text(
+                        text = if (isAr) "البوصلة غير مدعومة على هذا الجهاز" else "Qibla Compass Not Supported",
+                        color = DimensionTokens.SnowWhite,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = if (isAr) {
+                            "لا يحتوي هاتفك على مستشعر البوصلة المغناطيسية المطلوب لتحديد اتجاه القبلة مباشرةً."
+                        } else {
+                            "Your phone does not have the magnetic compass sensor required to determine the live Qibla direction."
+                        },
+                        color = DimensionTokens.Ash,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            return@Column
+        }
 
         // Precision compass frosted container
         SakinahGlassCard(

@@ -216,6 +216,8 @@ fun QuranPage(
     openMushafTrigger: Int = 0,
     openKhatmahTrigger: Int = 0,
     openRecitersTrigger: Int = 0,
+    isActive: Boolean = true,
+    resetToRootTrigger: Int = 0,
     returnOnSubPageBack: Boolean = false,
     onExitToPreviousTab: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -228,14 +230,42 @@ fun QuranPage(
 
     val progress by prefsRepo.progressFlow.collectAsStateWithLifecycle(initialValue = QuranProgressState())
     var corpus by remember { mutableStateOf(QuranRepository.peekCachedCorpus()) }
-    var screenMode by remember { mutableStateOf(QuranScreenMode.HOME) }
-    var openedViaShortcut by remember { mutableStateOf(false) }
-    var openPageNumber by remember { mutableIntStateOf(1) }
+    var screenMode by remember {
+        mutableStateOf(
+            when {
+                openMushafTrigger > 0 && corpus != null -> QuranScreenMode.MUSHAF
+                openRecitersTrigger > 0 && corpus != null -> QuranScreenMode.RECITERS
+                else -> QuranScreenMode.HOME
+            }
+        )
+    }
+    var openedViaShortcut by remember {
+        mutableStateOf((openMushafTrigger > 0 || openRecitersTrigger > 0) && returnOnSubPageBack)
+    }
+    var lastResetTrigger by remember { mutableIntStateOf(resetToRootTrigger) }
+    var lastRecitersTrigger by remember { mutableIntStateOf(if (openRecitersTrigger > 0 && corpus != null) openRecitersTrigger else 0) }
+    var openPageNumber by remember { mutableIntStateOf((progress.savedPositionPage ?: progress.lastPage).coerceIn(1, 604)) }
     var highlightAyahKey by remember { mutableStateOf<String?>(null) }
     var isKhatmahSession by remember { mutableStateOf(false) }
     var showKhatmahSheet by remember { mutableStateOf(false) }
     var showEndKhatmahDuaDialog by remember { mutableStateOf(false) }
     var showSearchSheet by remember { mutableStateOf(false) }
+
+    if (resetToRootTrigger != lastResetTrigger) {
+        lastResetTrigger = resetToRootTrigger
+        if (resetToRootTrigger > 0) {
+            openedViaShortcut = false
+            highlightAyahKey = null
+            isKhatmahSession = false
+            screenMode = QuranScreenMode.HOME
+        }
+    }
+
+    if (openRecitersTrigger != lastRecitersTrigger && openRecitersTrigger > 0 && corpus != null) {
+        lastRecitersTrigger = openRecitersTrigger
+        openedViaShortcut = returnOnSubPageBack
+        screenMode = QuranScreenMode.RECITERS
+    }
 
     fun exitSubScreen() {
         val shouldExitTab = openedViaShortcut
@@ -248,7 +278,16 @@ fun QuranPage(
         }
     }
 
-    BackHandler(enabled = screenMode != QuranScreenMode.HOME) {
+    LaunchedEffect(resetToRootTrigger) {
+        if (resetToRootTrigger > 0) {
+            openedViaShortcut = false
+            highlightAyahKey = null
+            isKhatmahSession = false
+            screenMode = QuranScreenMode.HOME
+        }
+    }
+
+    BackHandler(enabled = isActive && screenMode != QuranScreenMode.HOME) {
         exitSubScreen()
     }
 
@@ -301,8 +340,8 @@ fun QuranPage(
         }
     }
 
-    LaunchedEffect(screenMode) {
-        onDistractionFreeChange(screenMode == QuranScreenMode.MUSHAF)
+    LaunchedEffect(screenMode, isActive) {
+        onDistractionFreeChange(isActive && screenMode == QuranScreenMode.MUSHAF)
     }
 
     DisposableEffect(Unit) {
@@ -435,24 +474,27 @@ fun QuranPage(
                     initialPage = openPageNumber,
                     initialHighlightAyahKey = highlightAyahKey,
                     isKhatmahSession = isKhatmahSession,
+                    isActive = isActive,
                     settings = settings,
-                    onBack = ::exitSubScreen,
-                    onEndKhatmah = {
-                        scope.launch { prefsRepo.endKhatmah() }
-                        exitSubScreen()
-                    },
-                    onOpenSearch = { showSearchSheet = true },
-                    onOpenReciterPicker = { showReciterPicker = true },
-                    onPlayAyah = { ayah -> audioPlayer.playAyah(ayah) },
-                    onPreviousAyah = { audioPlayer.previousAyah() },
-                    onTogglePlayPause = { audioPlayer.togglePlayPause() },
-                    onNextAyah = { audioPlayer.nextAyah() },
-                    onCycleSpeed = {
-                        val nextSpeed = audioPlayer.nextSpeedValue()
-                        scope.launch { prefsRepo.setPlaybackSpeed(nextSpeed) }
-                    },
-                    onCycleRepeat = { audioPlayer.cycleRepeatMode() },
-                    onStopAudio = { audioPlayer.stop() },
+                    actions = MushafActions(
+                        onBack = ::exitSubScreen,
+                        onEndKhatmah = {
+                            scope.launch { prefsRepo.endKhatmah() }
+                            exitSubScreen()
+                        },
+                        onOpenSearch = { showSearchSheet = true },
+                        onOpenReciterPicker = { showReciterPicker = true },
+                        onPlayAyah = { ayah -> audioPlayer.playAyah(ayah) },
+                        onPreviousAyah = { audioPlayer.previousAyah() },
+                        onTogglePlayPause = { audioPlayer.togglePlayPause() },
+                        onNextAyah = { audioPlayer.nextAyah() },
+                        onCycleSpeed = {
+                            val nextSpeed = audioPlayer.nextSpeedValue()
+                            scope.launch { prefsRepo.setPlaybackSpeed(nextSpeed) }
+                        },
+                        onCycleRepeat = { audioPlayer.cycleRepeatMode() },
+                        onStopAudio = { audioPlayer.stop() }
+                    ),
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1631,6 +1673,20 @@ private fun QuranFavoritesScreen(
  * Real Printed 15-Line King Fahd Madani Mushaf Reader on a plain background (Dark / Sepia / Light).
  * Supports Horizontal & Vertical navigation, Keep Screen On, Haptic Page Turn, and full Mushaf Settings.
  */
+private class MushafActions(
+    val onBack: () -> Unit,
+    val onEndKhatmah: () -> Unit,
+    val onOpenSearch: () -> Unit,
+    val onOpenReciterPicker: () -> Unit,
+    val onPlayAyah: (QuranAyah) -> Unit,
+    val onPreviousAyah: () -> Unit,
+    val onTogglePlayPause: () -> Unit,
+    val onNextAyah: () -> Unit,
+    val onCycleSpeed: () -> Unit,
+    val onCycleRepeat: () -> Unit,
+    val onStopAudio: () -> Unit
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FullPageMushafScreen(
@@ -1643,20 +1699,22 @@ private fun FullPageMushafScreen(
     initialPage: Int,
     initialHighlightAyahKey: String?,
     isKhatmahSession: Boolean,
+    isActive: Boolean,
     settings: UserSettings,
-    onBack: () -> Unit,
-    onEndKhatmah: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onOpenReciterPicker: () -> Unit,
-    onPlayAyah: (QuranAyah) -> Unit,
-    onPreviousAyah: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onNextAyah: () -> Unit,
-    onCycleSpeed: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onStopAudio: () -> Unit,
+    actions: MushafActions,
     modifier: Modifier = Modifier
 ) {
+    val onBack = actions.onBack
+    val onEndKhatmah = actions.onEndKhatmah
+    val onOpenSearch = actions.onOpenSearch
+    val onOpenReciterPicker = actions.onOpenReciterPicker
+    val onPlayAyah = actions.onPlayAyah
+    val onPreviousAyah = actions.onPreviousAyah
+    val onTogglePlayPause = actions.onTogglePlayPause
+    val onNextAyah = actions.onNextAyah
+    val onCycleSpeed = actions.onCycleSpeed
+    val onCycleRepeat = actions.onCycleRepeat
+    val onStopAudio = actions.onStopAudio
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -1703,7 +1761,7 @@ private fun FullPageMushafScreen(
     var chromeTappedVisible by remember { mutableStateOf(true) }
     val chromeVisible = progress.controlsMode == MushafControlsMode.ALWAYS_VISIBLE || chromeTappedVisible
     var selectedAyah by remember { mutableStateOf<QuranAyah?>(null) }
-    BackHandler(enabled = selectedAyah != null) {
+    BackHandler(enabled = isActive && selectedAyah != null) {
         selectedAyah = null
     }
     var highlightedAyahKey by remember(initialHighlightAyahKey) { mutableStateOf(initialHighlightAyahKey) }

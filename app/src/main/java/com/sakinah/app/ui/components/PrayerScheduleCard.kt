@@ -73,7 +73,8 @@ fun PrayerScheduleCard(
     viewingTomorrow: Boolean = false,
     onSelectTomorrow: (Boolean) -> Unit = {},
     tomorrowHijriLabel: String? = null,
-    showSupererogatory: Boolean = false
+    showSupererogatory: Boolean = false,
+    showNotificationControls: Boolean = false
 ) {
     val strings = SakinahLocalization.strings(language)
     val isAr = language == AppLanguage.ARABIC
@@ -148,7 +149,10 @@ fun PrayerScheduleCard(
                                     if (isNext) Modifier.border(1.dp, DimensionTokens.HairlineStrong, rowShape)
                                     else Modifier
                                 )
-                                .clickable { onToggleAlert(entry.name) }
+                                .then(
+                                    if (showNotificationControls) Modifier.clickable { onToggleAlert(entry.name) }
+                                    else Modifier
+                                )
                                 .padding(horizontal = 7.dp, vertical = 7.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -168,18 +172,20 @@ fun PrayerScheduleCard(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (alertOn) SakinahIcons.Bell else SakinahIcons.BellSlash
-                                        ),
-                                        contentDescription = null,
-                                        tint = when {
-                                            isPassed -> DimensionTokens.Bone.copy(alpha = 0.28f)
-                                            alertOn -> DimensionTokens.SnowWhite.copy(alpha = 0.72f)
-                                            else -> DimensionTokens.Slate.copy(alpha = 0.65f)
-                                        },
-                                        modifier = Modifier.size(10.5.dp)
-                                    )
+                                    if (showNotificationControls) {
+                                        Icon(
+                                            painter = painterResource(
+                                                id = if (alertOn) SakinahIcons.Bell else SakinahIcons.BellSlash
+                                            ),
+                                            contentDescription = null,
+                                            tint = when {
+                                                isPassed -> DimensionTokens.Bone.copy(alpha = 0.28f)
+                                                alertOn -> DimensionTokens.SnowWhite.copy(alpha = 0.72f)
+                                                else -> DimensionTokens.Slate.copy(alpha = 0.65f)
+                                            },
+                                            modifier = Modifier.size(10.5.dp)
+                                        )
+                                    }
                                 }
                                 if (isnaSchedule != null && (entry.name == PrayerName.FAJR || entry.name == PrayerName.ISHA)) {
                                     Text(
@@ -354,43 +360,45 @@ fun PrayerScheduleCard(
                             style = tnumStyle
                         )
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        if (showNotificationControls) {
+                            Spacer(modifier = Modifier.width(10.dp))
 
-                        val bellShape = RoundedCornerShape(DimensionTokens.RadiusUi)
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(bellShape)
-                                .background(
-                                    when {
-                                        alertOn && !isPassed -> Color.White.copy(alpha = 0.08f)
-                                        else -> Color.Transparent
-                                    }
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = when {
-                                        isPassed -> DimensionTokens.HairlineDivider.copy(alpha = 0.70f)
-                                        alertOn -> DimensionTokens.HairlineStrong
-                                        else -> DimensionTokens.HairlineDivider
+                            val bellShape = RoundedCornerShape(DimensionTokens.RadiusUi)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(bellShape)
+                                    .background(
+                                        when {
+                                            alertOn && !isPassed -> Color.White.copy(alpha = 0.08f)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = when {
+                                            isPassed -> DimensionTokens.HairlineDivider.copy(alpha = 0.70f)
+                                            alertOn -> DimensionTokens.HairlineStrong
+                                            else -> DimensionTokens.HairlineDivider
+                                        },
+                                        shape = bellShape
+                                    )
+                                    .clickable { onToggleAlert(entry.name) }
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (alertOn) SakinahIcons.Bell else SakinahIcons.BellSlash
+                                    ),
+                                    contentDescription = entry.name.localizedName(language),
+                                    tint = when {
+                                        isPassed -> DimensionTokens.Bone.copy(alpha = 0.38f)
+                                        alertOn -> DimensionTokens.SnowWhite
+                                        else -> DimensionTokens.Slate
                                     },
-                                    shape = bellShape
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                .clickable { onToggleAlert(entry.name) }
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    id = if (alertOn) SakinahIcons.Bell else SakinahIcons.BellSlash
-                                ),
-                                contentDescription = entry.name.localizedName(language),
-                                tint = when {
-                                    isPassed -> DimensionTokens.Bone.copy(alpha = 0.38f)
-                                    alertOn -> DimensionTokens.SnowWhite
-                                    else -> DimensionTokens.Slate
-                                },
-                                modifier = Modifier.size(14.dp)
-                            )
+                            }
                         }
                     }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -72,6 +75,7 @@ private enum class SettingsSubPage {
     ADVANCED_ADJUSTMENT,
     LANGUAGE,
     NOTIFICATIONS,
+    OFFLINE_ASSETS,
     ABOUT,
     PRIVACY_POLICY,
     SOURCES_LICENSES
@@ -113,11 +117,19 @@ fun SettingsPage(
     onResetAdjustmentDefaults: () -> Unit,
     isCheckingForUpdates: Boolean = false,
     onCheckForUpdates: () -> Unit = {},
+    isActive: Boolean = true,
+    resetToRootTrigger: Int = 0,
     scrollToLocationTrigger: Int = 0,
     openNotificationsTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var activeSubPage by remember { mutableStateOf(SettingsSubPage.NONE) }
+
+    LaunchedEffect(resetToRootTrigger) {
+        if (resetToRootTrigger > 0) {
+            activeSubPage = SettingsSubPage.NONE
+        }
+    }
 
     LaunchedEffect(scrollToLocationTrigger) {
         if (scrollToLocationTrigger > 0) {
@@ -131,7 +143,7 @@ fun SettingsPage(
         }
     }
 
-    BackHandler(enabled = activeSubPage != SettingsSubPage.NONE) {
+    BackHandler(enabled = isActive && activeSubPage != SettingsSubPage.NONE) {
         activeSubPage = if (activeSubPage == SettingsSubPage.ADVANCED_ADJUSTMENT) {
             SettingsSubPage.ADJUSTMENT
         } else {
@@ -200,6 +212,14 @@ fun SettingsPage(
                 )
             }
 
+            SettingsSubPage.OFFLINE_ASSETS -> {
+                OfflineAssetsSubPage(
+                    settings = settings,
+                    isRaining = isRaining,
+                    onBack = { activeSubPage = SettingsSubPage.NONE }
+                )
+            }
+
             SettingsSubPage.ABOUT -> {
                 SettingsAboutSubPage(
                     language = settings.language,
@@ -236,6 +256,7 @@ fun SettingsPage(
                     onOpenAdjustmentPage = { activeSubPage = SettingsSubPage.ADJUSTMENT },
                     onOpenLanguagePage = { activeSubPage = SettingsSubPage.LANGUAGE },
                     onOpenNotificationsPage = { activeSubPage = SettingsSubPage.NOTIFICATIONS },
+                    onOpenOfflineAssetsPage = { activeSubPage = SettingsSubPage.OFFLINE_ASSETS },
                     onOpenAboutPage = { activeSubPage = SettingsSubPage.ABOUT },
                     onOpenPrivacyPage = { activeSubPage = SettingsSubPage.PRIVACY_POLICY },
                     onOpenSourcesPage = { activeSubPage = SettingsSubPage.SOURCES_LICENSES },
@@ -259,6 +280,7 @@ private fun SettingsOverviewPage(
     onOpenAdjustmentPage: () -> Unit,
     onOpenLanguagePage: () -> Unit,
     onOpenNotificationsPage: () -> Unit,
+    onOpenOfflineAssetsPage: () -> Unit,
     onOpenAboutPage: () -> Unit,
     onOpenPrivacyPage: () -> Unit,
     onOpenSourcesPage: () -> Unit,
@@ -272,152 +294,170 @@ private fun SettingsOverviewPage(
     val alarmStrings = AlarmLocalization.strings(lang)
     fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
 
-    val scrollState = rememberScrollState()
-    var locationCardY by remember { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
 
-    LaunchedEffect(scrollToLocationTrigger, locationCardY) {
-        if (scrollToLocationTrigger > 0 && locationCardY > 0) {
-            scrollState.animateScrollTo(locationCardY)
+    LaunchedEffect(scrollToLocationTrigger) {
+        if (scrollToLocationTrigger > 0) {
+            listState.animateScrollToItem(1)
         }
     }
 
-    Column(
+    LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(scrollState)
-            .padding(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-            Text(
-                text = strings.appName,
-                color = DimensionTokens.Ash,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = strings.settingsTitle,
-                color = DimensionTokens.SnowWhite,
-                fontFamily = InterDisplayFontFamily,
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp
-            )
+        item(key = "settings_header") {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(
+                    text = strings.appName,
+                    color = DimensionTokens.Ash,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = strings.settingsTitle,
+                    color = DimensionTokens.SnowWhite,
+                    fontFamily = InterDisplayFontFamily,
+                    fontSize = 44.sp,
+                    lineHeight = 46.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp
+                )
+            }
         }
 
         // 1. PRAYER & LOCATION
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "الصلاة والموقع" else "Prayer & Location")
+        item(key = "settings_prayer_location") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsSectionLabel(if (isAr) "الصلاة والموقع" else "Prayer & Location")
 
-            SakinahGlassCard(
-                isRaining = isRaining,
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    locationCardY = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                SettingsToggleItem(
-                    title = strings.autoGeolocationTitle,
-                    checked = settings.autoLocationEnabled,
-                    onCheckedChange = onToggleAutoLocation
-                )
+                SakinahGlassCard(isRaining = isRaining) {
+                    SettingsToggleItem(
+                        title = strings.autoGeolocationTitle,
+                        checked = settings.autoLocationEnabled,
+                        onCheckedChange = onToggleAutoLocation
+                    )
 
-                AnimatedVisibility(visible = !settings.autoLocationEnabled) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                        SettingsNavRow(
-                            iconRes = SakinahIcons.MapPin,
-                            title = strings.manualGeolocationLink,
-                            subtitle = SakinahLocalization.formatPreciseLocation(
-                                name = settings.selectedLocation.name,
-                                country = settings.selectedLocation.country,
-                                language = lang
-                            ),
-                            onClick = onOpenCities
-                        )
+                    AnimatedVisibility(visible = !settings.autoLocationEnabled) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                            SettingsNavRow(
+                                iconRes = SakinahIcons.MapPin,
+                                title = strings.manualGeolocationLink,
+                                subtitle = SakinahLocalization.formatPreciseLocation(
+                                    name = settings.selectedLocation.name,
+                                    country = settings.selectedLocation.country,
+                                    language = lang
+                                ),
+                                onClick = onOpenCities
+                            )
+                        }
                     }
                 }
-            }
 
-            SakinahGlassCard(isRaining = isRaining) {
-                SettingsNavRow(
-                    iconRes = SakinahIcons.Clock,
-                    title = strings.prayerAdjustmentsTitle,
-                    subtitle = settings.calculationMethod.localizedName(lang),
-                    onClick = onOpenAdjustmentPage
-                )
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                SettingsNavRow(
-                    iconRes = SakinahIcons.Bell,
-                    title = alarmStrings.notificationsTitle,
-                    subtitle = if (isAr) "الأذان والتنبيهات" else "Adhan & reminders",
-                    onClick = onOpenNotificationsPage
-                )
+                SakinahGlassCard(isRaining = isRaining) {
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.Clock,
+                        title = strings.prayerAdjustmentsTitle,
+                        subtitle = settings.calculationMethod.localizedName(lang),
+                        onClick = onOpenAdjustmentPage
+                    )
+                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.Bell,
+                        title = alarmStrings.notificationsTitle,
+                        subtitle = if (isAr) "الأذان والتنبيهات" else "Adhan & reminders",
+                        onClick = onOpenNotificationsPage
+                    )
+                }
             }
         }
 
         // 2. LANGUAGE
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(strings.languageTitle)
+        item(key = "settings_language") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsSectionLabel(strings.languageTitle)
 
-            SakinahGlassCard(isRaining = isRaining) {
-                val langSubtitle = if (lang == AppLanguage.ARABIC && settings.useArabicNumerals) {
-                    "${lang.displayName} · ${strings.arabicNumeralsTitle}"
-                } else {
-                    lang.displayName
+                SakinahGlassCard(isRaining = isRaining) {
+                    val langSubtitle = if (lang == AppLanguage.ARABIC && settings.useArabicNumerals) {
+                        "${lang.displayName} · ${strings.arabicNumeralsTitle}"
+                    } else {
+                        lang.displayName
+                    }
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.Languages,
+                        title = strings.languageTitle,
+                        subtitle = langSubtitle,
+                        onClick = onOpenLanguagePage
+                    )
                 }
-                SettingsNavRow(
-                    iconRes = SakinahIcons.Languages,
-                    title = strings.languageTitle,
-                    subtitle = langSubtitle,
-                    onClick = onOpenLanguagePage
-                )
+            }
+        }
+
+        // 3. STORAGE & OFFLINE ASSETS
+        item(key = "settings_offline_assets") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsSectionLabel(if (isAr) "التخزين والموارد" else "Storage & Offline")
+
+                SakinahGlassCard(isRaining = isRaining) {
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.Download,
+                        title = if (isAr) "تنزيل الموارد" else "Offline Assets",
+                        subtitle = if (isAr) "خطوط المصحف والتفسير والقرّاء" else "Mushaf fonts, Tafsir & reciters",
+                        onClick = onOpenOfflineAssetsPage
+                    )
+                }
             }
         }
 
         // 3. ABOUT SAKINAH (About, Check for Updates, Privacy Policy, Sources & Licenses)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "حول سكينة" else "About Sakinah")
+        item(key = "settings_about") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsSectionLabel(if (isAr) "حول سكينة" else "About Sakinah")
 
-            SakinahGlassCard(isRaining = isRaining) {
-                SettingsNavRow(
-                    iconRes = SakinahIcons.Info,
-                    title = if (isAr) "حول التطبيق" else "About",
-                    subtitle = if (isAr) {
-                        "الإصدار ${dig(BuildConfig.VERSION_NAME)} · مفتوح المصدر"
-                    } else {
-                        "Version ${BuildConfig.VERSION_NAME} · Open source"
-                    },
-                    onClick = onOpenAboutPage
-                )
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                SettingsNavRow(
-                    iconRes = SakinahIcons.Download,
-                    title = if (isAr) "التحقق من التحديثات" else "Check for Updates",
-                    subtitle = if (isCheckingForUpdates) {
-                        if (isAr) "جارٍ التحقق…" else "Checking…"
-                    } else {
-                        if (isAr) "تحديث تلقائي عبر GitHub" else "Automatic updates via GitHub"
-                    },
-                    onClick = onCheckForUpdates
-                )
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                SettingsNavRow(
-                    iconRes = SakinahIcons.ShieldCheck,
-                    title = if (isAr) "سياسة الخصوصية" else "Privacy Policy",
-                    subtitle = if (isAr) "بدون إعلانات · بدون تتبع · تخزين محلي" else "No ads · No tracking · Local storage",
-                    onClick = onOpenPrivacyPage
-                )
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                SettingsNavRow(
-                    iconRes = SakinahIcons.Scale,
-                    title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
-                    subtitle = if (isAr) "القرآن والحديث والخرائط والأيقونات والخطوط" else "Quran, Hadith, maps, icons & fonts",
-                    onClick = onOpenSourcesPage
-                )
+                SakinahGlassCard(isRaining = isRaining) {
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.Info,
+                        title = if (isAr) "حول التطبيق" else "About",
+                        subtitle = if (isAr) {
+                            "الإصدار ${dig(BuildConfig.VERSION_NAME)} · مفتوح المصدر"
+                        } else {
+                            "Version ${BuildConfig.VERSION_NAME} · Open source"
+                        },
+                        onClick = onOpenAboutPage
+                    )
+                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.Download,
+                        title = if (isAr) "التحقق من التحديثات" else "Check for Updates",
+                        subtitle = if (isCheckingForUpdates) {
+                            if (isAr) "جارٍ التحقق…" else "Checking…"
+                        } else {
+                            if (isAr) "تحديث تلقائي عبر GitHub" else "Automatic updates via GitHub"
+                        },
+                        onClick = onCheckForUpdates
+                    )
+                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.ShieldCheck,
+                        title = if (isAr) "سياسة الخصوصية" else "Privacy Policy",
+                        subtitle = if (isAr) "بدون إعلانات · بدون تتبع · تخزين محلي" else "No ads · No tracking · Local storage",
+                        onClick = onOpenPrivacyPage
+                    )
+                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                    SettingsNavRow(
+                        iconRes = SakinahIcons.Scale,
+                        title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
+                        subtitle = if (isAr) "القرآن والحديث والخرائط والأيقونات والخطوط" else "Quran, Hadith, maps, icons & fonts",
+                        onClick = onOpenSourcesPage
+                    )
+                }
             }
         }
     }

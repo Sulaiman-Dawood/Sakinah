@@ -1,112 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_frosted"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:background="@drawable/widget_bg_frosted">
 
-    <LinearLayout
+    <ImageView
+        android:id="@+id/widget_canvas_image"
         android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <!-- LTR live countdown pill (bottom-left) -->
+    <Chronometer
+        android:id="@+id/np_countdown_ltr"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_gravity="bottom|left"
+        android:layout_marginLeft="13dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/widget_pill_subtle"
+        android:includeFontPadding="false"
+        android:paddingLeft="8dp"
+        android:paddingTop="4dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="4dp"
+        android:textColor="#FFFFFFFF"
+        android:textSize="11.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
-        <TextView
-            android:includeFontPadding="false"
-            android:id="@+id/np_city"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Makkah"
-            android:textColor="#C2C2C2"
-            android:textSize="10.5dp"
-            android:textStyle="normal" />
-
-        <ImageView
-            android:id="@+id/np_icon"
-            android:layout_width="15dp"
-            android:layout_height="15dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_lucide_moon_star" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="vertical">
-
-        <TextView
-            android:includeFontPadding="false"
-            android:id="@+id/np_eyebrow"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Next Prayer"
-            android:textColor="#B0B0B0"
-            android:textSize="10.5dp" />
-
-        <TextView
-            android:includeFontPadding="false"
-            android:id="@+id/np_prayer_name"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Maghrib"
-            android:textColor="#FFFFFFFF"
-            android:textSize="19dp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:includeFontPadding="false"
-            android:id="@+id/np_prayer_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:text="6:14 PM"
-            android:textColor="#EDEDED"
-            android:textSize="13dp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
+    <!-- RTL live countdown pill (bottom-right) -->
+    <Chronometer
+        android:id="@+id/np_countdown_rtl"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <Chronometer
-            android:includeFontPadding="false"
-            android:id="@+id/np_countdown"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill_subtle"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
-            android:textColor="#FFFFFFFF"
-            android:textSize="11dp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:includeFontPadding="false"
-            android:id="@+id/np_hijri"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:gravity="end"
-            android:maxLines="1"
-            android:textColor="#B8B8B8"
-            android:textSize="9.5dp" />
-    </LinearLayout>
-</LinearLayout>
+        android:layout_gravity="bottom|right"
+        android:layout_marginRight="13dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/widget_pill_subtle"
+        android:includeFontPadding="false"
+        android:paddingLeft="8dp"
+        android:paddingTop="4dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="4dp"
+        android:textColor="#FFFFFFFF"
+        android:textSize="11.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</FrameLayout>

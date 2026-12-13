@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -74,6 +77,8 @@ import com.sakinah.app.ui.theme.SakinahLocalization
 fun AthkarPage(
     settings: UserSettings,
     isRaining: Boolean,
+    isActive: Boolean = true,
+    resetToRootTrigger: Int = 0,
     openCollectionIdRequest: String? = null,
     openCollectionTrigger: Int = 0,
     returnOnSubPageBack: Boolean = false,
@@ -81,10 +86,25 @@ fun AthkarPage(
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var openCollectionId by remember { mutableStateOf<String?>(null) }
-    var openedViaShortcut by remember { mutableStateOf(false) }
+    var openCollectionId by remember {
+        mutableStateOf(if (openCollectionTrigger > 0) openCollectionIdRequest else null)
+    }
+    var openedViaShortcut by remember {
+        mutableStateOf(openCollectionTrigger > 0 && openCollectionIdRequest != null && returnOnSubPageBack)
+    }
+    var lastCollectionTrigger by remember { mutableIntStateOf(openCollectionTrigger) }
+    var lastResetTrigger by remember { mutableIntStateOf(resetToRootTrigger) }
 
-    androidx.compose.runtime.LaunchedEffect(openCollectionTrigger) {
+    if (resetToRootTrigger != lastResetTrigger) {
+        lastResetTrigger = resetToRootTrigger
+        if (resetToRootTrigger > 0) {
+            openCollectionId = null
+            openedViaShortcut = false
+        }
+    }
+
+    if (openCollectionTrigger != lastCollectionTrigger) {
+        lastCollectionTrigger = openCollectionTrigger
         if (openCollectionTrigger > 0 && openCollectionIdRequest != null) {
             openCollectionId = openCollectionIdRequest
             openedViaShortcut = returnOnSubPageBack
@@ -111,15 +131,12 @@ fun AthkarPage(
         }
     }
 
-    BackHandler(enabled = openCollection != null) {
+    BackHandler(enabled = isActive && openCollection != null) {
         handleCollectionBack()
     }
 
-    Crossfade(
-        targetState = openCollection,
-        label = "athkar_crossfade",
-        modifier = modifier.fillMaxSize()
-    ) { activeCollection ->
+    Box(modifier = modifier.fillMaxSize()) {
+        val activeCollection = openCollection
         if (activeCollection == null) {
             AthkarIndexView(
                 language = settings.language,
@@ -229,89 +246,94 @@ private fun AthkarIndexView(
         }
     }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-            Text(
-                text = strings.appName,
-                color = DimensionTokens.Ash,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = strings.athkarTitle,
-                color = DimensionTokens.SnowWhite,
-                fontFamily = InterDisplayFontFamily,
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp
-            )
+        item(key = "athkar_header") {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(
+                    text = strings.appName,
+                    color = DimensionTokens.Ash,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = strings.athkarTitle,
+                    color = DimensionTokens.SnowWhite,
+                    fontFamily = InterDisplayFontFamily,
+                    fontSize = 44.sp,
+                    lineHeight = 46.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp
+                )
+            }
         }
 
         // Frosted monochrome search input
-        val searchShape = RoundedCornerShape(DimensionTokens.RadiusUi)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(searchShape)
-                .background(DimensionTokens.Graphite.copy(alpha = 0.56f))
-                .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                contentDescription = null,
-                tint = DimensionTokens.Ash,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = strings.athkarSearchPlaceholder,
-                        color = DimensionTokens.Slate,
-                        fontSize = 14.sp
+        item(key = "athkar_search") {
+            val searchShape = RoundedCornerShape(DimensionTokens.RadiusUi)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(searchShape)
+                    .background(DimensionTokens.Graphite.copy(alpha = 0.56f))
+                    .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = SakinahIcons.MagnifyingGlass),
+                    contentDescription = null,
+                    tint = DimensionTokens.Ash,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = strings.athkarSearchPlaceholder,
+                            color = DimensionTokens.Slate,
+                            fontSize = 14.sp
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        cursorBrush = SolidColor(DimensionTokens.SnowWhite),
+                        textStyle = TextStyle(
+                            color = DimensionTokens.SnowWhite,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    singleLine = true,
-                    cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                    textStyle = TextStyle(
-                        color = DimensionTokens.SnowWhite,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
 
         if (sections.isEmpty()) {
-            SakinahGlassCard(isRaining = isRaining) {
-                Text(
-                    text = strings.athkarNoResults,
-                    color = DimensionTokens.Ash,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 18.dp)
-                )
+            item(key = "athkar_empty") {
+                SakinahGlassCard(isRaining = isRaining) {
+                    Text(
+                        text = strings.athkarNoResults,
+                        color = DimensionTokens.Ash,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp)
+                    )
+                }
             }
         } else {
-            sections.forEach { (sectionTitle, items) ->
+            items(items = sections, key = { it.first }) { (sectionTitle, items) ->
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()

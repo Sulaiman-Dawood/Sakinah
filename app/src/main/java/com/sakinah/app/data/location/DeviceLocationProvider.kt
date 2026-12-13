@@ -22,7 +22,8 @@ class DeviceLocationProvider(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     suspend fun getCurrentLocation(
-        language: AppLanguage = AppLanguage.ENGLISH
+        language: AppLanguage = AppLanguage.ENGLISH,
+        fallbackLocation: PrayerLocation? = null
     ): PrayerLocation? = withContext(Dispatchers.IO) {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             ?: return@withContext null
@@ -59,7 +60,17 @@ class DeviceLocationProvider(private val context: Context) {
             } ?: bestCached
         } ?: return@withContext null
 
-        val (precisePlace, countryName) = reverseGeocodePrecise(fresh.latitude, fresh.longitude, language)
+        val (rawPlace, rawCountry) = reverseGeocodePrecise(fresh.latitude, fresh.longitude, language)
+        val isGenericFallback = rawPlace.isBlank() ||
+            rawPlace.equals("Current Location", ignoreCase = true) ||
+            rawPlace.equals("Set Location", ignoreCase = true)
+        val hasUsablePrevious = fallbackLocation != null &&
+            fallbackLocation.name.isNotBlank() &&
+            !fallbackLocation.name.equals("Current Location", ignoreCase = true) &&
+            !fallbackLocation.name.equals("Set Location", ignoreCase = true)
+
+        val precisePlace = if (isGenericFallback && hasUsablePrevious) fallbackLocation!!.name else rawPlace
+        val countryName = if (isGenericFallback && hasUsablePrevious) fallbackLocation!!.country else rawCountry
 
         PrayerLocation(
             id = "current_gps",

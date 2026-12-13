@@ -448,11 +448,17 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     .setContentText(body)
                     .setPriority(if (silent) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
+                    .setTimeoutAfter(30L * 60L * 1000L) // Auto-dismiss after 30 minutes so alerts never stack
                     .setContentIntent(contentIntent)
                     .build()
 
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                runCatching { manager?.notify(alarmId + 1000, notification) }
+                if (manager != null) {
+                    // Use a single shared slot for obligatory prayer alerts so newer prayers replace older ones
+                    val isPrayerSlot = alarmId in 4100..4299
+                    val notificationId = if (isPrayerSlot) 5100 else (alarmId + 1000)
+                    runCatching { manager.notify(notificationId, notification) }
+                }
 
                 PrayerNotificationScheduler.scheduleForSettings(context, settings)
                 com.sakinah.app.widget.SakinahWidgetUpdater.updateAllWidgetsAsync(context)

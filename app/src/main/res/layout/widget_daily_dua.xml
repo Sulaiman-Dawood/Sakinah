@@ -1,74 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_frosted"
-    android:orientation="vertical"
-    android:padding="13dp">
+    android:background="@drawable/widget_bg_frosted">
 
-    <LinearLayout
+    <ImageView
+        android:id="@+id/widget_canvas_image"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="15dp"
-            android:layout_height="15dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_lucide_book_heart" />
-
-        <TextView
-            android:includeFontPadding="false"
-            android:id="@+id/dua_eyebrow"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Daily Dua"
-            android:textColor="#C2C2C2"
-            android:textSize="11dp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:includeFontPadding="false"
-            android:id="@+id/dua_app_tag"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Sakinah"
-            android:textColor="#9A9A9A"
-            android:textSize="10dp" />
-    </LinearLayout>
-
-    <TextView
-            android:includeFontPadding="false"
-        android:id="@+id/dua_arabic_text"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:gravity="center_vertical"
-        android:lineSpacingMultiplier="1.25"
-        android:maxLines="3"
-        android:text="رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ"
-        android:textColor="#FFFFFFFF"
-        android:textDirection="rtl"
-        android:textSize="14dp"
-        android:textStyle="bold" />
-
-    <TextView
-            android:includeFontPadding="false"
-        android:id="@+id/dua_source"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="Al-Baqarah 2:201"
-        android:textColor="#B0B0B0"
-        android:textSize="10dp" />
-</LinearLayout>
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+</FrameLayout>

@@ -85,6 +85,7 @@ fun DuaPage(
     language: AppLanguage,
     useArabicNumerals: Boolean,
     isRaining: Boolean,
+    isActive: Boolean = true,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,7 +98,7 @@ fun DuaPage(
     val indexMap = remember { mutableStateMapOf<String, Int>() }
     val completedMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    BackHandler(enabled = openCategory != null || searchVisible) {
+    BackHandler(enabled = isActive && (openCategory != null || searchVisible)) {
         if (openCategory != null) {
             openCategory = null
         } else {
@@ -303,6 +304,7 @@ fun RuqyahPage(
     language: AppLanguage,
     useArabicNumerals: Boolean,
     isRaining: Boolean,
+    isActive: Boolean = true,
     onOpenSleepAthkar: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -324,7 +326,7 @@ fun RuqyahPage(
     }
     val resumeItem = resumeCollection.items[lastReadItemIndex.coerceIn(0, resumeCollection.items.lastIndex)]
 
-    BackHandler(enabled = openCollection != null) {
+    BackHandler(enabled = isActive && openCollection != null) {
         openCollection = null
     }
 

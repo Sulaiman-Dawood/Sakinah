@@ -20,6 +20,22 @@ abstract class BaseSakinahWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                SakinahWidgetUpdater.updateSingleWidget(context.applicationContext, appWidgetId)
+            }
+            pendingResult.finish()
+        }
+    }
+
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         for (id in appWidgetIds) {
             SakinahWidgetUpdater.setPerWidgetStyleOverride(context, id, null)

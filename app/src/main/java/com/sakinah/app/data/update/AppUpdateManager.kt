@@ -22,56 +22,99 @@ data class AppUpdateInfo(
     val apkSizeBytes: Long
 )
 
+sealed class UpdateCheckResult {
+    data class Available(val info: AppUpdateInfo) : UpdateCheckResult()
+    data object UpToDate : UpdateCheckResult()
+    data class Failed(val httpCode: Int? = null) : UpdateCheckResult()
+}
+
 /**
  * Self-update channel backed by GitHub Releases.
  *
- * Checks `releases/latest` of the public repository, compares its tag (e.g. `v1.2.0`) with the
- * installed [BuildConfig.VERSION_NAME], downloads the attached APK into the app cache and hands it
- * to the system package installer (Android always asks the user to confirm sideloaded installs).
+ * Checks `releases/latest` (with fallback to `releases?per_page=5` for prereleases) of the public
+ * repository, compares its tag (e.g. `v1.2.0`) with the installed [BuildConfig.VERSION_NAME],
+ * downloads the attached APK into the app cache and hands it to the system package installer.
  */
 object AppUpdateManager {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Sulaiman-Dawood/Sakinah/releases/latest"
+    private const val ALL_RELEASES_URL =
+        "https://api.github.com/repos/Sulaiman-Dawood/Sakinah/releases?per_page=5"
     private const val UPDATE_DIR = "updates"
     private const val APK_NAME = "sakinah-update.apk"
 
     suspend fun checkForUpdate(currentVersion: String = BuildConfig.VERSION_NAME): AppUpdateInfo? =
+        (checkForUpdateDetailed(currentVersion) as? UpdateCheckResult.Available)?.info
+
+    suspend fun checkForUpdateDetailed(currentVersion: String = BuildConfig.VERSION_NAME): UpdateCheckResult =
         withContext(Dispatchers.IO) {
             runCatching {
-                val connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10_000
-                    readTimeout = 10_000
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "Sakinah-Android/$currentVersion")
+                val (latestCode, latestBody) = fetchJson(LATEST_RELEASE_URL, currentVersion)
+                if (latestCode == HttpURLConnection.HTTP_OK && latestBody != null) {
+                    val json = JSONObject(latestBody)
+                    return@runCatching parseReleaseJson(json, currentVersion)
                 }
-                try {
-                    if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
-                    val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                    if (json.optBoolean("draft") || json.optBoolean("prerelease")) return@runCatching null
-                    val latest = json.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-                    if (latest.isEmpty() || !isNewer(latest, currentVersion)) return@runCatching null
 
-                    val assets = json.optJSONArray("assets") ?: return@runCatching null
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name")
-                        val url = asset.optString("browser_download_url")
-                        if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) {
-                            return@runCatching AppUpdateInfo(
-                                versionName = latest,
-                                releaseNotes = json.optString("body").trim(),
-                                apkUrl = url,
-                                apkSizeBytes = asset.optLong("size", -1L)
-                            )
-                        }
+                // Fallback to listing releases (covers repos where latest is a prerelease)
+                val (listCode, listBody) = fetchJson(ALL_RELEASES_URL, currentVersion)
+                if (listCode == HttpURLConnection.HTTP_OK && listBody != null) {
+                    val arr = org.json.JSONArray(listBody)
+                    for (i in 0 until arr.length()) {
+                        val rel = arr.optJSONObject(i) ?: continue
+                        if (rel.optBoolean("draft")) continue
+                        val parsed = parseReleaseJson(rel, currentVersion)
+                        if (parsed is UpdateCheckResult.Available) return@runCatching parsed
+                        return@runCatching UpdateCheckResult.UpToDate
                     }
-                    null
-                } finally {
-                    connection.disconnect()
+                    return@runCatching UpdateCheckResult.UpToDate
                 }
-            }.getOrNull()
+
+                UpdateCheckResult.Failed(if (listCode > 0) listCode else latestCode.takeIf { it > 0 })
+            }.getOrElse { UpdateCheckResult.Failed() }
         }
+
+    private fun fetchJson(urlString: String, currentVersion: String): Pair<Int, String?> {
+        val connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Sakinah-Android/$currentVersion")
+        }
+        return try {
+            val code = connection.responseCode
+            val body = if (code == HttpURLConnection.HTTP_OK) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else null
+            code to body
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseReleaseJson(json: JSONObject, currentVersion: String): UpdateCheckResult {
+        if (json.optBoolean("draft")) return UpdateCheckResult.UpToDate
+        val latest = json.optString("tag_name").trim().removePrefix("v").removePrefix("V")
+        if (latest.isEmpty() || !isNewer(latest, currentVersion)) return UpdateCheckResult.UpToDate
+
+        val assets = json.optJSONArray("assets") ?: return UpdateCheckResult.UpToDate
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name")
+            val url = asset.optString("browser_download_url")
+            if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) {
+                return UpdateCheckResult.Available(
+                    AppUpdateInfo(
+                        versionName = latest,
+                        releaseNotes = json.optString("body").trim(),
+                        apkUrl = url,
+                        apkSizeBytes = asset.optLong("size", -1L)
+                    )
+                )
+            }
+        }
+        return UpdateCheckResult.UpToDate
+    }
 
     /** Compares dotted numeric versions ("1.10.0" > "1.9.3"); non-numeric suffixes are ignored. */
     fun isNewer(candidate: String, current: String): Boolean {
