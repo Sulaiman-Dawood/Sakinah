@@ -243,7 +243,7 @@ private fun AthkarIndexView(
                 color = DimensionTokens.Ash,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 0.33.sp
+                letterSpacing = 0.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -253,7 +253,7 @@ private fun AthkarIndexView(
                 fontSize = 44.sp,
                 lineHeight = 46.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-1.4).sp
+                letterSpacing = 0.sp
             )
         }
 
@@ -321,7 +321,7 @@ private fun AthkarIndexView(
                         color = DimensionTokens.Ash,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.4.sp,
+                        letterSpacing = 0.sp,
                         modifier = Modifier.padding(horizontal = 6.dp)
                     )
                     SakinahGlassCard(isRaining = isRaining) {
@@ -456,7 +456,7 @@ private fun AthkarReaderView(
                 fontSize = 21.sp,
                 lineHeight = 25.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.5).sp,
+                letterSpacing = 0.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)

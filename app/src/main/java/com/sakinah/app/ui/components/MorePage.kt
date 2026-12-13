@@ -309,7 +309,7 @@ private fun MoreHubPage(
                 color = DimensionTokens.Ash,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 0.33.sp
+                letterSpacing = 0.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -319,7 +319,7 @@ private fun MoreHubPage(
                 fontSize = 44.sp,
                 lineHeight = 46.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-1.4).sp
+                letterSpacing = 0.sp
             )
         }
 
@@ -718,7 +718,7 @@ private fun RosarySubPage(
                             fontSize = 62.sp,
                             lineHeight = 64.sp,
                             fontWeight = FontWeight.Medium,
-                            letterSpacing = (-2.0).sp,
+                            letterSpacing = 0.sp,
                             style = tnumStyle
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -819,7 +819,7 @@ private fun EventsSubPage(
                                 color = DimensionTokens.SnowWhite,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Medium,
-                                letterSpacing = (-0.4).sp
+                                letterSpacing = 0.sp
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -840,7 +840,7 @@ private fun EventsSubPage(
                                 fontSize = 40.sp,
                                 lineHeight = 42.sp,
                                 fontWeight = FontWeight.Medium,
-                                letterSpacing = (-1.4).sp,
+                                letterSpacing = 0.sp,
                                 style = tnumStyle
                             )
                             if (nextEvent.daysRemaining > 0L) {
@@ -929,7 +929,7 @@ private fun MoreChevronNavCard(
                     color = DimensionTokens.SnowWhite,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.2).sp
+                    letterSpacing = 0.sp
                 )
                 if (subtitle.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
@@ -985,7 +985,7 @@ private fun MoreSubPageHeader(
             fontSize = 30.sp,
             lineHeight = 34.sp,
             fontWeight = FontWeight.Medium,
-            letterSpacing = (-0.9).sp
+            letterSpacing = 0.sp
         )
     }
 }

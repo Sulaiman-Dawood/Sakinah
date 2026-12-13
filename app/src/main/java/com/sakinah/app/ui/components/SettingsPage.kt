@@ -295,7 +295,7 @@ private fun SettingsOverviewPage(
                 color = DimensionTokens.Ash,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 0.33.sp
+                letterSpacing = 0.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -305,7 +305,7 @@ private fun SettingsOverviewPage(
                 fontSize = 44.sp,
                 lineHeight = 46.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-1.4).sp
+                letterSpacing = 0.sp
             )
         }
 
@@ -430,7 +430,7 @@ private fun SettingsSectionLabel(text: String) {
         color = DimensionTokens.Ash,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.3.sp,
+        letterSpacing = 0.sp,
         modifier = Modifier.padding(horizontal = 6.dp)
     )
 }
@@ -472,7 +472,7 @@ private fun SettingsNavRow(
                 color = DimensionTokens.SnowWhite,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.15).sp
+                letterSpacing = 0.sp
             )
             if (subtitle.isNotBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -577,7 +577,7 @@ private fun LanguageSettingsSubPage(
                     fontSize = 25.sp,
                     lineHeight = 29.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.7).sp
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = if (isAr) "اختر لغة التطبيق والأرقام" else "Choose app language & numerals",
@@ -716,7 +716,7 @@ private fun PrayerTimeAdjustmentSubPage(
                     fontSize = 25.sp,
                     lineHeight = 29.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.7).sp
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = if (isAr) "الحساب والعرض والتقويم" else "Calculation, display & calendar",
@@ -1006,7 +1006,7 @@ private fun AdvancedPrayerAdjustmentSubPage(
                     fontSize = 25.sp,
                     lineHeight = 29.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.7).sp
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = if (isAr) "خيارات دقيقة لحساب المواقيت" else "Fine-tune calculation parameters",
@@ -1293,7 +1293,7 @@ private fun SettingsInfoPageShell(
                 fontSize = 26.sp,
                 lineHeight = 30.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.7).sp,
+                letterSpacing = 0.sp,
                 modifier = Modifier.weight(1f)
             )
         }

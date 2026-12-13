@@ -212,7 +212,7 @@ fun WelcomeOnboardingScreen(
                         fontSize = 30.sp,
                         lineHeight = 36.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.8).sp,
+                        letterSpacing = 0.sp,
                         textAlign = TextAlign.Center
                     )
 
@@ -269,7 +269,7 @@ fun WelcomeOnboardingScreen(
                             fontSize = 28.sp,
                             lineHeight = 32.sp,
                             fontWeight = FontWeight.Medium,
-                            letterSpacing = (-0.7).sp
+                            letterSpacing = 0.sp
                         )
                         Text(
                             text = if (isAr) {

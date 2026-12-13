@@ -704,7 +704,7 @@ private fun QuranHomeScreen(
                     fontSize = 42.sp,
                     lineHeight = 44.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-1.3).sp
+                    letterSpacing = 0.sp
                 )
             }
         }
@@ -1530,7 +1530,7 @@ private fun QuranFavoritesScreen(
                     fontFamily = InterDisplayFontFamily,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.8).sp
+                    letterSpacing = 0.sp
                 )
             }
         }

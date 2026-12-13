@@ -91,7 +91,7 @@ fun SakinahGlassCard(
                             color = DimensionTokens.Bone,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Medium,
-                            letterSpacing = (-0.2).sp
+                            letterSpacing = 0.sp
                         )
                         if (subtitle != null) {
                             Text(
@@ -99,7 +99,7 @@ fun SakinahGlassCard(
                                 color = DimensionTokens.Ash,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,
-                                letterSpacing = 0.2.sp
+                                letterSpacing = 0.sp
                             )
                         }
                     }
@@ -147,7 +147,7 @@ fun DimensionWhitePillButton(
             color = DimensionTokens.Graphite,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            letterSpacing = 0.1.sp
+            letterSpacing = 0.sp
         )
     }
 }
@@ -186,7 +186,7 @@ fun DimensionGhostPillButton(
             color = DimensionTokens.SnowWhite.copy(alpha = 0.85f),
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            letterSpacing = 0.15.sp
+            letterSpacing = 0.sp
         )
     }
 }
@@ -222,7 +222,7 @@ fun DimensionHairlineChip(
             color = if (isActive) DimensionTokens.Graphite else DimensionTokens.Smoke,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            letterSpacing = 0.2.sp
+            letterSpacing = 0.sp
         )
     }
 }

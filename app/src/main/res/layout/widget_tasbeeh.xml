@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_frosted"
     android:orientation="vertical"
-    android:padding="13dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,6 +14,7 @@
         android:orientation="horizontal">
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/ts_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -22,7 +23,7 @@
             android:maxLines="1"
             android:text="Tasbeeh"
             android:textColor="#C2C2C2"
-            android:textSize="11sp"
+            android:textSize="10.5dp"
             android:textStyle="bold" />
 
         <ImageButton
@@ -45,6 +46,7 @@
         android:orientation="vertical">
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/ts_phrase"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -53,25 +55,27 @@
             android:maxLines="1"
             android:text="سُبْحَانَ اللَّهِ"
             android:textColor="#EDEDED"
-            android:textSize="15sp"
+            android:textSize="13dp"
             android:textStyle="bold" />
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/ts_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="0"
             android:textColor="#FFFFFFFF"
-            android:textSize="32sp"
+            android:textSize="26dp"
             android:textStyle="bold" />
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/ts_target"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="0 / 33"
             android:textColor="#B0B0B0"
-            android:textSize="10.5sp" />
+            android:textSize="10dp" />
     </LinearLayout>
 </LinearLayout>

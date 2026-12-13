@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_frosted"
     android:orientation="vertical"
-    android:padding="15dp">
+    android:padding="13dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -20,6 +20,7 @@
             android:src="@drawable/ic_lucide_book_open_text" />
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/qr_eyebrow"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -29,10 +30,11 @@
             android:maxLines="1"
             android:text="Khatmah"
             android:textColor="#C2C2C2"
-            android:textSize="11.5sp"
+            android:textSize="11dp"
             android:textStyle="bold" />
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/qr_page_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -43,7 +45,7 @@
             android:paddingBottom="2dp"
             android:text="Today's Goal"
             android:textColor="#FFFFFFFF"
-            android:textSize="10.5sp"
+            android:textSize="10dp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -55,6 +57,7 @@
         android:orientation="vertical">
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/qr_surah_name"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -62,10 +65,11 @@
             android:maxLines="1"
             android:text="Pages 1–21"
             android:textColor="#FFFFFFFF"
-            android:textSize="20sp"
+            android:textSize="17dp"
             android:textStyle="bold" />
 
         <TextView
+            android:includeFontPadding="false"
             android:id="@+id/qr_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -74,7 +78,7 @@
             android:maxLines="1"
             android:text="30 days left · 21 pages to target"
             android:textColor="#C2C2C2"
-            android:textSize="11.5sp" />
+            android:textSize="11dp" />
     </LinearLayout>
 
     <LinearLayout
@@ -90,6 +94,7 @@
             android:orientation="horizontal">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/qr_progress_label"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -98,15 +103,16 @@
                 android:maxLines="1"
                 android:text="Khatmah Progress"
                 android:textColor="#B0B0B0"
-                android:textSize="10.5sp" />
+                android:textSize="10dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/qr_progress_value"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0 / 604"
                 android:textColor="#EDEDED"
-                android:textSize="10.5sp"
+                android:textSize="10dp"
                 android:textStyle="bold" />
         </LinearLayout>
 

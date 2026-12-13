@@ -767,7 +767,6 @@ private fun MinimalPrayerHero(
                 color = DimensionTokens.Bone,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Normal,
-                letterSpacing = 0.2.sp,
                 style = heroStyle
             )
 
@@ -783,7 +782,6 @@ private fun MinimalPrayerHero(
                 color = DimensionTokens.Bone,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Normal,
-                letterSpacing = 0.2.sp,
                 style = heroStyle
             )
         }
@@ -801,10 +799,12 @@ private fun MinimalPrayerHero(
                 text = countdownText,
                 color = DimensionTokens.SnowWhite,
                 fontFamily = InterDisplayFontFamily,
-                fontSize = 68.sp,
+                fontSize = 60.sp,
                 lineHeight = 68.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-2.4).sp,
+                letterSpacing = if (arNums) 0.sp else (-1.2).sp,
+                maxLines = 1,
+                softWrap = false,
                 style = tnumDisplayStyle
             )
         }
@@ -826,7 +826,6 @@ private fun MinimalPrayerHero(
                 color = DimensionTokens.SnowWhite,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.2).sp,
                 style = heroStyle
             )
             Text(
@@ -900,7 +899,7 @@ private fun HomeSectionHeader(
             color = DimensionTokens.SnowWhite,
             fontSize = 15.5.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.2).sp
+            letterSpacing = 0.sp
         )
         if (actionText != null && onActionClick != null) {
             Text(

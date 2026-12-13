@@ -98,7 +98,7 @@ fun CitiesSheet(
                     text = strings.manualGeolocationLink,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.4).sp,
+                    letterSpacing = 0.sp,
                     color = DimensionTokens.Bone
                 )
                 Spacer(modifier = Modifier.height(14.dp))

@@ -125,7 +125,7 @@ fun QiblaPage(
                     fontSize = 32.sp,
                     lineHeight = 36.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-1.0).sp
+                    letterSpacing = 0.sp
                 )
             }
         } else {
@@ -136,7 +136,7 @@ fun QiblaPage(
                 fontSize = 44.sp,
                 lineHeight = 46.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-1.4).sp,
+                letterSpacing = 0.sp,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
@@ -417,7 +417,7 @@ fun QiblaPage(
                     fontSize = 36.sp,
                     lineHeight = 40.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-1.0).sp,
+                    letterSpacing = 0.sp,
                     style = tnumStyle
                 )
             }

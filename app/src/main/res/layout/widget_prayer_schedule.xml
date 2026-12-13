@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_frosted"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="12dp">
 
     <!-- Header Row: City + Hijri Date on start, Next Prayer Countdown pill on end -->
     <LinearLayout
@@ -21,6 +21,7 @@
             android:orientation="vertical">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_city"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -28,10 +29,11 @@
                 android:maxLines="1"
                 android:text="Makkah"
                 android:textColor="#FFFFFFFF"
-                android:textSize="14sp"
+                android:textSize="13dp"
                 android:textStyle="bold" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_hijri"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -39,7 +41,7 @@
                 android:maxLines="1"
                 android:text="14 Jumada II 1448"
                 android:textColor="#B8B8B8"
-                android:textSize="10.5sp" />
+                android:textSize="10dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -54,26 +56,29 @@
             android:paddingBottom="4dp">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_next_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Maghrib"
                 android:textColor="#D4D4D4"
-                android:textSize="11sp" />
+                android:textSize="10.5dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=" · "
                 android:textColor="#8A8A8A"
-                android:textSize="11sp" />
+                android:textSize="10.5dp" />
 
             <Chronometer
+            android:includeFontPadding="false"
                 android:id="@+id/ps_countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#FFFFFFFF"
-                android:textSize="11.5sp"
+                android:textSize="11dp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -94,26 +99,30 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:padding="2dp">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_lbl_fajr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Fajr"
                 android:textColor="#B8B8B8"
-                android:textSize="10sp" />
+                android:textSize="9.5dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_time_fajr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="4:52"
                 android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textSize="11.5dp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -124,26 +133,30 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:padding="2dp">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_lbl_sunrise"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Sunrise"
                 android:textColor="#B8B8B8"
-                android:textSize="10sp" />
+                android:textSize="9.5dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_time_sunrise"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="6:12"
                 android:textColor="#D4D4D4"
-                android:textSize="12sp"
+                android:textSize="11.5dp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -154,26 +167,30 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:padding="2dp">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_lbl_dhuhr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Dhuhr"
                 android:textColor="#B8B8B8"
-                android:textSize="10sp" />
+                android:textSize="9.5dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_time_dhuhr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="12:15"
                 android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textSize="11.5dp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -184,26 +201,30 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:padding="2dp">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_lbl_asr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Asr"
                 android:textColor="#B8B8B8"
-                android:textSize="10sp" />
+                android:textSize="9.5dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_time_asr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="3:30"
                 android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textSize="11.5dp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -214,26 +235,30 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:padding="2dp">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_lbl_maghrib"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Maghrib"
                 android:textColor="#B8B8B8"
-                android:textSize="10sp" />
+                android:textSize="9.5dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_time_maghrib"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="6:05"
                 android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textSize="11.5dp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -244,26 +269,30 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:padding="2dp">
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_lbl_isha"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Isha"
                 android:textColor="#B8B8B8"
-                android:textSize="10sp" />
+                android:textSize="9.5dp" />
 
             <TextView
+            android:includeFontPadding="false"
                 android:id="@+id/ps_time_isha"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="7:35"
                 android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textSize="11.5dp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

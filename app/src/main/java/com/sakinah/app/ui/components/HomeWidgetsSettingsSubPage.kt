@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -170,7 +171,7 @@ internal fun HomeWidgetsSettingsSubPage(
                     fontSize = 25.sp,
                     lineHeight = 29.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.7).sp
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = if (isAr) "اختر المظهر وأضف أي أداة مباشرة" else "Switch style & pin any widget",
@@ -358,10 +359,10 @@ internal fun HomeWidgetsSettingsSubPage(
             }
         }
 
-        // 2. All Prayers & Sunnah (4x3 2-Column Big Widget with Supererogatory Prayers)
+        // 2. All Prayers & Sunnah (4x4 2-Column Big Widget with Supererogatory Prayers)
         WidgetShowcaseBlock(
             title = if (isAr) "جميع الصلوات والنوافل" else "All Prayers & Sunnah",
-            sizeBadge = dig("4×3"),
+            sizeBadge = dig("4×4"),
             addLabel = if (isAr) "إضافة" else "Add",
             onPin = {
                 tryPin(
@@ -425,7 +426,9 @@ internal fun HomeWidgetsSettingsSubPage(
                             color = Color.White,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -464,12 +467,12 @@ internal fun HomeWidgetsSettingsSubPage(
                                         if (isNext) Modifier.border(1.dp, Color.White.copy(alpha = 0.48f), RoundedCornerShape(9.dp))
                                         else Modifier
                                     )
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .padding(horizontal = 5.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = prayer.localizedName(lang),
                                     color = rowColor,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -478,10 +481,11 @@ internal fun HomeWidgetsSettingsSubPage(
                                 Text(
                                     text = SakinahLocalization.formatTime(time, settings.use24HourFormat, lang, arNums),
                                     color = rowColor,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -559,7 +563,7 @@ internal fun HomeWidgetsSettingsSubPage(
                     verticalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(148.dp)
+                        .heightIn(min = 166.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(widgetBrush)
                         .border(1.dp, widgetBorder, RoundedCornerShape(22.dp))
@@ -585,7 +589,7 @@ internal fun HomeWidgetsSettingsSubPage(
                             modifier = Modifier.size(14.dp)
                         )
                     }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = if (isAr) "الصلاة القادمة" else "Next Prayer",
                             color = Color(0xFFB0B0B0),
@@ -594,7 +598,7 @@ internal fun HomeWidgetsSettingsSubPage(
                         Text(
                             text = activePrayer.nextPrayerName.localizedName(lang),
                             color = Color.White,
-                            fontSize = 20.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -622,9 +626,11 @@ internal fun HomeWidgetsSettingsSubPage(
                         Text(
                             text = countdownText,
                             color = Color.White,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -641,7 +647,7 @@ internal fun HomeWidgetsSettingsSubPage(
                     verticalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(148.dp)
+                        .heightIn(min = 166.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(widgetBrush)
                         .border(1.dp, widgetBorder, RoundedCornerShape(22.dp))
@@ -689,12 +695,13 @@ internal fun HomeWidgetsSettingsSubPage(
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = tasbeehPhrases[tasbeehIdx],
                             color = Color(0xFFEDEDED),
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -702,7 +709,7 @@ internal fun HomeWidgetsSettingsSubPage(
                         Text(
                             text = dig(tasbeehCount.toString()),
                             color = Color.White,
-                            fontSize = 28.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
                             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                         )

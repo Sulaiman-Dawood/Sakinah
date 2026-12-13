@@ -175,7 +175,7 @@ internal fun QuranRecitersScreen(
                     fontFamily = InterDisplayFontFamily,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.4).sp
+                    letterSpacing = 0.sp
                 )
             }
         }

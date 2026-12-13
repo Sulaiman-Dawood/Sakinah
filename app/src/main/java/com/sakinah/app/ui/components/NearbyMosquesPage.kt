@@ -157,7 +157,7 @@ fun NearbyMosquesPage(
                 fontSize = 26.sp,
                 lineHeight = 30.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.8).sp,
+                letterSpacing = 0.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)

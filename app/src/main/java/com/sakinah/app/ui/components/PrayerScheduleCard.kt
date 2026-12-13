@@ -236,7 +236,7 @@ fun PrayerScheduleCard(
                         color = DimensionTokens.Ash.copy(alpha = 0.8f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.4.sp,
+                        letterSpacing = 0.sp,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                     )
                     CompactSupererogatoryCell(
@@ -484,7 +484,7 @@ private fun DayHeaderTab(
             color = if (selected) DimensionTokens.SnowWhite else DimensionTokens.Ash.copy(alpha = 0.65f),
             fontSize = 18.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            letterSpacing = (-0.25).sp,
+            letterSpacing = 0.sp,
             maxLines = 1
         )
         Spacer(modifier = Modifier.height(6.dp))

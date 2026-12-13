@@ -5,10 +5,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakinah.app.R
@@ -94,91 +96,131 @@ private val DimensionDarkColorScheme = darkColorScheme(
     outline = DimensionTokens.HairlineBorder
 )
 
-// Dimension weight-500 anti-bold editorial typography scale powered by Inter 4.0
+@Suppress("DEPRECATION")
+private val SakinahPlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
+private val SakinahLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None
+)
+
+// Editorial typography tuned for IBM Plex Sans Arabic (zero letter-spacing so Arabic cursive shaping stays intact)
 private val DimensionTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = InterDisplayFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 68.sp,
+        fontSize = 60.sp,
         lineHeight = 68.sp,
-        letterSpacing = (-2.4).sp
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     displayMedium = TextStyle(
         fontFamily = InterDisplayFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 44.sp,
-        lineHeight = 46.sp,
-        letterSpacing = (-1.4).sp
+        fontSize = 40.sp,
+        lineHeight = 48.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     headlineLarge = TextStyle(
         fontFamily = InterDisplayFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 36.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-1.1).sp
+        fontSize = 32.sp,
+        lineHeight = 42.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     headlineMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.4).sp
+        lineHeight = 34.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     titleLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 20.sp,
-        lineHeight = 28.sp
+        lineHeight = 28.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     titleMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 18.sp,
-        lineHeight = 27.sp
+        lineHeight = 26.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     titleSmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
-        lineHeight = 22.sp
+        lineHeight = 22.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     bodyLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
-        lineHeight = 24.sp
+        lineHeight = 25.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     bodyMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
-        lineHeight = 21.sp,
-        letterSpacing = 0.25.sp
+        lineHeight = 22.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     bodySmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.sp
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     labelLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
-        lineHeight = 20.sp
+        lineHeight = 20.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     labelMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
-        lineHeight = 19.sp
+        lineHeight = 19.sp,
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     ),
     labelSmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.sp,
+        platformStyle = SakinahPlatformTextStyle,
+        lineHeightStyle = SakinahLineHeightStyle
     )
 )
 

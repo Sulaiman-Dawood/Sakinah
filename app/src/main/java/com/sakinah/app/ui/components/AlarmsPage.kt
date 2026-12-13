@@ -216,7 +216,7 @@ fun AlarmsPage(
                     fontSize = 34.sp,
                     lineHeight = 38.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-1.1).sp,
+                    letterSpacing = 0.sp,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -670,7 +670,7 @@ private fun NotificationSectionGroup(
             color = DimensionTokens.Ash,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            letterSpacing = 0.35.sp,
+            letterSpacing = 0.sp,
             modifier = Modifier.padding(horizontal = 6.dp)
         )
         SakinahGlassCard(isRaining = isRaining) {

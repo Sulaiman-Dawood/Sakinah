@@ -153,7 +153,7 @@ fun DuaPage(
                         fontSize = 30.sp,
                         lineHeight = 34.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.9).sp,
+                        letterSpacing = 0.sp,
                         modifier = Modifier.weight(1f)
                     )
                     HeaderIconCircleButton(
@@ -405,7 +405,7 @@ fun RuqyahPage(
                         fontSize = 30.sp,
                         lineHeight = 34.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.9).sp,
+                        letterSpacing = 0.sp,
                         modifier = Modifier.weight(1f)
                     )
                     val infoShape = RoundedCornerShape(DimensionTokens.RadiusPill)
@@ -720,7 +720,7 @@ private fun SupplicationCardReaderView(
                 fontSize = 21.sp,
                 lineHeight = 25.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.5).sp,
+                letterSpacing = 0.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
