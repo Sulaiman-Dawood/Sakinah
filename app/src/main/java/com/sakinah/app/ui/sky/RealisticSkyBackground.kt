@@ -2,30 +2,38 @@ package com.sakinah.app.ui.sky
 
 import android.graphics.RuntimeShader
 import android.os.Build
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.sakinah.app.domain.model.SkyCondition
 import com.sakinah.app.domain.model.SkyMomentState
+import kotlinx.coroutines.delay
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
@@ -33,20 +41,17 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Reusable, GPU-accelerated ultra-realistic animated sky background inspired by Apple Weather.
+ * Reusable, GPU-accelerated animated sky background inspired by Apple Weather, tuned for
+ * smooth performance on budget GPUs (e.g. Mali-G52) as well as flagships.
  *
- * - Android 13+ (API 33+): Renders physically-inspired Rayleigh/Mie atmospheric scattering,
- *   domain-warped 5-octave fBM volumetric clouds with directional sun-rim lighting, 3D-shaded
- *   crescent moon, procedural twinkling stars, subtle Milky Way on clear nights, and multi-depth
- *   atmospheric rain streaks via an AGSL [RuntimeShader] with zero draw-loop allocations.
- * - Android 8–12 (API 26–32): Lightweight vertical atmospheric gradient + subtle star/rain fallback.
- * - Lifecycle-aware: Automatically pauses frame animation when the app moves to the background.
- *
- * Shader tuning constants inside [REALISTIC_SKY_AGSL]:
- * - `CLOUD_DRIFT_SPEED`: Controls calm ambient cloud motion speed (default `0.011`).
- * - `CLOUD_DENSITY_BOOST`: Adjusts overall cumulus cloud fullness & contrast (default `1.0`).
- * - `SKY_BRIGHTNESS`: Global atmospheric luminance multiplier (default `1.0`).
- * - `STAR_INTENSITY`: Night starfield brightness multiplier (default `1.0`).
+ * - Android 13+ (API 33+): Renders Rayleigh/Mie atmospheric scattering, domain-warped volumetric
+ *   clouds with directional sun-rim lighting, off-screen sunbeams/moonbeams, and subtle Milky Way
+ *   via an AGSL [RuntimeShader] into a downscaled (~220px short-edge) hardware offscreen layer
+ *   updated at ~8 FPS and upscaled cleanly by the GPU compositor.
+ * - Crisp twinkling stars and rain streaks are composited in a lightweight native [Canvas] pass
+ *   so they stay razor-sharp without inflating AGSL per-pixel cost.
+ * - Android 8–12 (API 26–32): Lightweight vertical atmospheric gradient + stars/rain fallback.
+ * - Lifecycle-aware: Automatically pauses animation ticks when the app moves to the background.
  */
 @Composable
 fun RealisticSkyBackground(
@@ -54,6 +59,7 @@ fun RealisticSkyBackground(
     palette: SkyPalette,
     modifier: Modifier = Modifier,
     scrollParallaxPx: Float = 0f,
+    scrollParallaxProvider: (() -> Float)? = null,
     scrimAlpha: Float = 0.08f,
     timeOverride: Float? = null,
     content: @Composable BoxScope.() -> Unit = {}
@@ -62,25 +68,42 @@ fun RealisticSkyBackground(
         if (timeOverride == null) skyMoment
         else buildMomentFromHour(timeOverride, skyMoment.skyCondition)
     }
+    val isRaining = effectiveMoment.skyCondition == SkyCondition.RAIN
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val elapsedTimeState = remember { mutableFloatStateOf(0f) }
+    val skyTimeState = remember { mutableFloatStateOf(0f) }
+    val rainTimeState = remember { mutableFloatStateOf(0f) }
 
-    // Lifecycle-aware frame ticker: pauses automatically when the app is backgrounded
+    // Calm ~8 FPS ticker for slow-drifting clouds, beams, and star twinkle (zero 60Hz idle wakeups)
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var lastNanos = 0L
+            var lastMs = SystemClock.uptimeMillis()
             while (true) {
-                withFrameNanos { frameNanos ->
-                    if (lastNanos != 0L) {
-                        val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                        elapsedTimeState.floatValue = (elapsedTimeState.floatValue + dt) % 100_000f
-                    }
-                    lastNanos = frameNanos
-                }
+                delay(125L)
+                val nowMs = SystemClock.uptimeMillis()
+                val dt = ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.25f)
+                lastMs = nowMs
+                skyTimeState.floatValue = (skyTimeState.floatValue + dt) % 100_000f
             }
         }
     }
+
+    // Separate ~30 FPS ticker active ONLY while raining (drives lightweight native Canvas rain streaks)
+    LaunchedEffect(lifecycleOwner, isRaining) {
+        if (!isRaining) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastMs = SystemClock.uptimeMillis()
+            while (true) {
+                delay(33L)
+                val nowMs = SystemClock.uptimeMillis()
+                val dt = ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)
+                lastMs = nowMs
+                rainTimeState.floatValue = (rainTimeState.floatValue + dt) % 100_000f
+            }
+        }
+    }
+
+    val parallaxProvider = scrollParallaxProvider ?: { scrollParallaxPx }
 
     Box(modifier = modifier.fillMaxSize()) {
         val agslShader = remember {
@@ -94,16 +117,30 @@ fun RealisticSkyBackground(
             AgslSkyLayer(
                 shader = agslShader,
                 moment = effectiveMoment,
-                elapsedTimeProvider = { elapsedTimeState.floatValue },
-                scrollParallaxPx = scrollParallaxPx,
+                elapsedTimeProvider = { skyTimeState.floatValue },
+                scrollParallaxProvider = parallaxProvider,
                 scrimAlpha = scrimAlpha,
                 modifier = Modifier.fillMaxSize()
             )
+            if (effectiveMoment.starVisibility > 0.04f) {
+                SkyStarsOverlay(
+                    starVisibility = effectiveMoment.starVisibility,
+                    elapsedTimeProvider = { skyTimeState.floatValue },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            if (isRaining) {
+                SkyRainOverlay(
+                    daylightFactor = effectiveMoment.daylightFactor,
+                    elapsedTimeProvider = { rainTimeState.floatValue },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         } else {
             LegacySkyFallbackLayer(
                 moment = effectiveMoment,
                 palette = palette,
-                elapsedTime = elapsedTimeState.floatValue,
+                rainTimeProvider = { rainTimeState.floatValue },
                 scrimAlpha = scrimAlpha,
                 modifier = Modifier.fillMaxSize()
             )
@@ -143,48 +180,153 @@ private fun AgslSkyLayer(
     shader: RuntimeShader,
     moment: SkyMomentState,
     elapsedTimeProvider: () -> Float,
-    scrollParallaxPx: Float,
+    scrollParallaxProvider: () -> Float,
     scrimAlpha: Float,
     modifier: Modifier = Modifier
 ) {
     // Reuse pre-validated RuntimeShader & ShaderBrush — zero allocations in the draw loop
     val brush = remember(shader) { ShaderBrush(shader) }
+    val latestMoment = rememberUpdatedState(moment)
+    val latestParallax = rememberUpdatedState(scrollParallaxProvider)
+    val latestScrim = rememberUpdatedState(scrimAlpha)
+    val density = LocalDensity.current
 
-    val latestMoment = androidx.compose.runtime.rememberUpdatedState(moment)
-    val latestParallax = androidx.compose.runtime.rememberUpdatedState(scrollParallaxPx)
-    val latestScrim = androidx.compose.runtime.rememberUpdatedState(scrimAlpha)
+    // Render into a ~220px short-edge hardware Offscreen layer (~11x-24x fewer fragment shader pixels)
+    // and upscale smoothly via GPU bilinear filtering; Alignment.Center + TransformOrigin.Center is RTL-safe.
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.clipToBounds()
+    ) {
+        val widthPx = constraints.maxWidth.coerceAtLeast(1)
+        val heightPx = constraints.maxHeight.coerceAtLeast(1)
+        val shortEdgePx = minOf(widthPx, heightPx).toFloat()
+        val downscale = (shortEdgePx / 220f).coerceIn(2.0f, 5.0f)
+        val renderW = (widthPx / downscale).coerceAtLeast(64f)
+        val renderH = (heightPx / downscale).coerceAtLeast(64f)
+        val renderWDp = with(density) { renderW.toDp() }
+        val renderHDp = with(density) { renderH.toDp() }
+        // 8% overscan allows zero-cost GPU compositor scroll parallax without exposing edges
+        val scaleUp = downscale * 1.08f
+        val maxShiftPx = heightPx * 0.035f
 
-    Box(
-        modifier = modifier.drawWithCache {
-            val width = size.width.coerceAtLeast(1f)
-            val height = size.height.coerceAtLeast(1f)
-
-            onDrawBehind {
-                val m = latestMoment.value
-                val cloudCover = when (m.skyCondition) {
-                    SkyCondition.CLEAR -> 0.24f
-                    SkyCondition.PARTLY_CLOUDY -> 0.58f
-                    SkyCondition.RAIN -> 0.94f
+        Box(
+            modifier = Modifier
+                .requiredSize(renderWDp, renderHDp)
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                    transformOrigin = TransformOrigin.Center
+                    scaleX = scaleUp
+                    scaleY = scaleUp
+                    val shift = (latestParallax.value() * 0.05f).coerceIn(0f, maxShiftPx)
+                    translationY = -shift
                 }
-                val rainAmount = if (m.skyCondition == SkyCondition.RAIN) 1.0f else 0.0f
-                val isMorning = if (m.minuteOfDay < 750f) 1.0f else 0.0f
-                val parallaxNorm = (latestParallax.value / height * 0.12f).coerceIn(0f, 0.14f)
+                .drawWithCache {
+                    val width = size.width.coerceAtLeast(1f)
+                    val height = size.height.coerceAtLeast(1f)
 
-                shader.setFloatUniform("iResolution", width, height)
-                shader.setFloatUniform("iTime", elapsedTimeProvider())
-                shader.setFloatUniform("uSolarAlt", m.solarAltitudeDegrees.toFloat())
-                shader.setFloatUniform("uIsMorning", isMorning)
-                shader.setFloatUniform("uSunArc", m.sunArcProgress)
-                shader.setFloatUniform("uMoonArc", m.moonArcProgress)
-                shader.setFloatUniform("uLunarPhase", m.lunarPhaseFraction)
-                shader.setFloatUniform("uCloudCover", cloudCover)
-                shader.setFloatUniform("uRainAmount", rainAmount)
-                shader.setFloatUniform("uParallaxY", parallaxNorm)
-                shader.setFloatUniform("uScrimAlpha", latestScrim.value.coerceIn(0f, 0.65f))
-                drawRect(brush = brush)
+                    onDrawBehind {
+                        val m = latestMoment.value
+                        val cloudCover = when (m.skyCondition) {
+                            SkyCondition.CLEAR -> 0.24f
+                            SkyCondition.PARTLY_CLOUDY -> 0.58f
+                            SkyCondition.RAIN -> 0.94f
+                        }
+                        val rainAmount = if (m.skyCondition == SkyCondition.RAIN) 1.0f else 0.0f
+                        val isMorning = if (m.minuteOfDay < 750f) 1.0f else 0.0f
+
+                        shader.setFloatUniform("iResolution", width, height)
+                        shader.setFloatUniform("iTime", elapsedTimeProvider())
+                        shader.setFloatUniform("uSolarAlt", m.solarAltitudeDegrees.toFloat())
+                        shader.setFloatUniform("uIsMorning", isMorning)
+                        shader.setFloatUniform("uSunArc", m.sunArcProgress)
+                        shader.setFloatUniform("uMoonArc", m.moonArcProgress)
+                        shader.setFloatUniform("uLunarPhase", m.lunarPhaseFraction)
+                        shader.setFloatUniform("uCloudCover", cloudCover)
+                        shader.setFloatUniform("uRainAmount", rainAmount)
+                        shader.setFloatUniform("uScrimAlpha", latestScrim.value.coerceIn(0f, 0.65f))
+                        drawRect(brush = brush)
+                    }
+                }
+        )
+    }
+}
+
+private data class StarSpec(
+    val xFrac: Float,
+    val yFrac: Float,
+    val radiusPx: Float,
+    val speed: Float,
+    val phase: Float,
+    val color: Color
+)
+
+@Composable
+private fun SkyStarsOverlay(
+    starVisibility: Float,
+    elapsedTimeProvider: () -> Float,
+    modifier: Modifier = Modifier
+) {
+    val stars = remember {
+        val rng = Random(2026)
+        val cool = Color(0xFFC8E0FF)
+        val warm = Color(0xFFFFF0D4)
+        List(65) {
+            val t = rng.nextFloat()
+            StarSpec(
+                xFrac = rng.nextFloat(),
+                yFrac = rng.nextFloat() * 0.62f,
+                radiusPx = 1.0f + rng.nextFloat() * 1.6f,
+                speed = 1.1f + rng.nextFloat() * 2.6f,
+                phase = rng.nextFloat() * 40f,
+                color = if (t < 0.5f) cool else warm
+            )
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val time = elapsedTimeProvider()
+        val vis = starVisibility.coerceIn(0f, 1f)
+        for (star in stars) {
+            val horizonFade = (1f - star.yFrac / 0.65f).coerceIn(0f, 1f)
+            val twinkle = 0.66f + 0.34f * sin(time * star.speed + star.phase)
+            val alpha = (vis * horizonFade * twinkle * 0.85f).coerceIn(0f, 1f)
+            if (alpha > 0.02f) {
+                drawCircle(
+                    color = star.color.copy(alpha = alpha),
+                    radius = star.radiusPx,
+                    center = Offset(star.xFrac * size.width, star.yFrac * size.height)
+                )
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun SkyRainOverlay(
+    daylightFactor: Float,
+    elapsedTimeProvider: () -> Float,
+    modifier: Modifier = Modifier
+) {
+    val streaks = remember {
+        val rng = Random(9091)
+        List(28) { Triple(rng.nextFloat(), rng.nextFloat(), 580f + rng.nextFloat() * 420f) }
+    }
+
+    Canvas(modifier = modifier) {
+        val t = elapsedTimeProvider()
+        val baseColor = if (daylightFactor > 0.45f) Color(0x2EDCEEFF) else Color(0x24B8D4F0)
+        for ((rx, ry, speed) in streaks) {
+            val y = ((ry * size.height + t * speed) % (size.height + 64f)) - 32f
+            val x = ((rx * size.width - y * 0.11f) % size.width + size.width) % size.width
+            drawLine(
+                color = baseColor,
+                start = Offset(x + 3.5f, y - 26f),
+                end = Offset(x, y),
+                strokeWidth = 1.05f,
+                cap = StrokeCap.Round
+            )
+        }
+    }
 }
 
 /**
@@ -194,7 +336,7 @@ private fun AgslSkyLayer(
 private fun LegacySkyFallbackLayer(
     moment: SkyMomentState,
     palette: SkyPalette,
-    elapsedTime: Float,
+    rainTimeProvider: () -> Float,
     scrimAlpha: Float,
     modifier: Modifier = Modifier
 ) {
@@ -231,6 +373,7 @@ private fun LegacySkyFallbackLayer(
         }
 
         if (moment.skyCondition == SkyCondition.RAIN) {
+            val elapsedTime = rainTimeProvider()
             for ((rx, ry, speed) in fallbackRain) {
                 val y = ((ry * size.height + elapsedTime * speed) % (size.height + 60f)) - 30f
                 val x = ((rx * size.width - y * 0.11f) % size.width + size.width) % size.width
@@ -295,13 +438,10 @@ private fun buildMomentFromHour(hour24: Float, condition: SkyCondition): SkyMome
 }
 
 /**
- * Photorealistic Apple Weather-inspired AGSL fragment shader (Android 13+ / API 33+).
- *
- * Key tweakable constants at the top of the shader:
- * - CLOUD_DRIFT_SPEED: Ambient horizontal cloud motion speed (keep 0.008–0.016 for calm feel)
- * - CLOUD_DENSITY_BOOST: Multiplier for volumetric cloud opacity & puff fullness
- * - SKY_BRIGHTNESS: Overall luminance scaling for the sky dome
- * - STAR_INTENSITY: Brightness multiplier for procedural night stars
+ * Optimized Apple Weather-inspired AGSL fragment shader (Android 13+ / API 33+).
+ * Designed to run inside a downscaled offscreen GPU layer (~220px short edge, ~8 FPS)
+ * with ~10 noise lookups per pixel (down from 34) while keeping volumetric cloud depth,
+ * directional sun-rim lighting, corner sunbeams/moonbeams, and bright-sky contrast protection.
  */
 private const val REALISTIC_SKY_AGSL = """
 uniform float2 iResolution;
@@ -313,25 +453,16 @@ uniform float uMoonArc;
 uniform float uLunarPhase;
 uniform float uCloudCover;
 uniform float uRainAmount;
-uniform float uParallaxY;
 uniform float uScrimAlpha;
 
-// --- Tunable Atmospheric Constants ---
-const float CLOUD_DRIFT_SPEED   = 0.011; // Calm ambient cloud drift speed
-const float CLOUD_DENSITY_BOOST = 1.05;  // Volumetric cloud density multiplier
-const float SKY_BRIGHTNESS      = 1.00;  // Global sky luminance multiplier
-const float STAR_INTENSITY      = 1.05;  // Night starfield twinkle intensity
+const float CLOUD_DRIFT_SPEED   = 0.011;
+const float CLOUD_DENSITY_BOOST = 1.05;
+const float SKY_BRIGHTNESS      = 1.00;
 
 float hash12(float2 p) {
     float3 p3 = fract(float3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
-}
-
-float2 hash22(float2 p) {
-    float3 p3 = fract(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
 }
 
 float valueNoise(float2 p) {
@@ -345,12 +476,12 @@ float valueNoise(float2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-// 5-octave rotated Fractal Brownian Motion (eliminates axis-aligned noise artifacts)
-float fbm(float2 p) {
+// 4-octave rotated fBM for fluffy cumulus shapes
+float fbm4(float2 p) {
     float value = 0.0;
-    float amp = 0.52;
+    float amp = 0.54;
     float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 4; i++) {
         value += amp * valueNoise(p);
         p = rot * p * 2.03 + float2(17.3, 9.2);
         amp *= 0.50;
@@ -358,85 +489,17 @@ float fbm(float2 p) {
     return value;
 }
 
-// Faster 3-octave fBM for domain warping and cirrus filaments
-float fbm3(float2 p) {
-    float value = 0.0;
-    float amp = 0.55;
+// Fast 2-octave fBM for directional rim shading, wispy cirrus, and Milky Way dust
+float fbm2(float2 p) {
     float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
-    for (int i = 0; i < 3; i++) {
-        value += amp * valueNoise(p);
-        p = rot * p * 2.04 + float2(11.7, 5.4);
-        amp *= 0.50;
-    }
-    return value;
+    float v = 0.66 * valueNoise(p);
+    p = rot * p * 2.04 + float2(11.7, 5.4);
+    v += 0.34 * valueNoise(p);
+    return v;
 }
 
 float normRange(float v, float a, float b) {
     return clamp((v - a) / max(0.0001, b - a), 0.0, 1.0);
-}
-
-// Domain-warped volumetric cloud density at perspective sky-plane coordinates
-float cloudField(float2 p, float t, float cover) {
-    float2 warp = float2(
-        fbm3(p * 0.72 + float2(t * 0.42, 1.7)),
-        fbm3(p * 0.72 + float2(-t * 0.28, 6.3))
-    );
-    float base = fbm(p + (warp - 0.5) * 0.92 + float2(t, 0.0));
-    float detail = fbm3(p * 2.35 + float2(t * 1.45, -t * 0.25));
-    float combined = base * 0.76 + detail * 0.24;
-
-    float threshold = mix(0.66, 0.24, cover);
-    float softness  = mix(0.24, 0.34, cover);
-    return smoothstep(threshold, threshold + softness, combined) * CLOUD_DENSITY_BOOST;
-}
-
-// Procedural multi-scale twinkling star layer
-float3 starLayer(float2 uv, float scale, float time, float seed) {
-    float2 gv = uv * scale;
-    float2 id = floor(gv);
-    float2 f = fract(gv) - 0.5;
-    float2 rnd = hash22(id + seed);
-    float exists = step(0.86, rnd.x);
-    if (exists < 0.5) return float3(0.0);
-
-    float2 starPos = (rnd - 0.5) * 0.74;
-    float d = length(f - starPos);
-    float size = mix(0.014, 0.042, hash12(id + seed * 2.1));
-    float core = exp(-(d * d) / (size * size));
-    float halo = exp(-d * 18.0) * 0.22;
-
-    float twinkleSpeed = 1.2 + rnd.y * 3.0;
-    float twinkle = 0.66 + 0.34 * sin(time * twinkleSpeed + rnd.x * 40.0);
-
-    // Subtle realistic stellar color temperature (blue-white to warm ivory)
-    float temp = hash12(id + seed * 3.7);
-    float3 starColor = mix(float3(0.76, 0.87, 1.0), float3(1.0, 0.93, 0.82), temp);
-    return starColor * (core + halo) * twinkle;
-}
-
-// Procedural diagonal wind-slanted light rain streak layer
-float rainLayer(float2 uv, float aspect, float scaleX, float scaleY, float speed, float time, float seed) {
-    // Subtle 7-degree natural wind slant
-    float2 p = float2(uv.x * aspect + uv.y * 0.125, uv.y);
-    p.y += time * speed;
-    float2 grid = float2(p.x * scaleX, p.y * scaleY);
-    float2 id = floor(grid);
-    float2 f = fract(grid);
-
-    float h = hash12(id + seed);
-    if (h < 0.74) return 0.0;
-
-    float xOff = 0.18 + 0.64 * hash12(id + seed + 19.3);
-    float dx = abs(f.x - xOff);
-    float streakLen = 0.26 + 0.34 * hash12(id + seed + 41.7);
-    float yStart = 0.12 + 0.26 * hash12(id + seed + 7.1);
-    float along = clamp((f.y - yStart) / streakLen, 0.0, 1.0);
-    float inY = step(yStart, f.y) * step(f.y, yStart + streakLen);
-
-    // Delicate falling droplet fading cleanly to a fine tail
-    float taper = pow(1.0 - along, 1.85);
-    float width = exp(-dx * dx * 540.0);
-    return width * inY * taper * (0.35 + 0.45 * h);
 }
 
 half4 main(float2 fragCoord) {
@@ -444,12 +507,11 @@ half4 main(float2 fragCoord) {
     float aspect = res.x / res.y;
     // AGSL fragCoord.y = 0 at TOP; invert so uv.y = 1 at zenith, 0 at horizon
     float2 uv = float2(fragCoord.x / res.x, 1.0 - fragCoord.y / res.y);
-    float2 skyUv = float2(uv.x, clamp(uv.y + uParallaxY, 0.0, 1.2));
+    float2 skyUv = float2(uv.x, clamp(uv.y, 0.0, 1.0));
 
     // --- 1. Continuous Atmospheric Sky Palette (Clear & Rain) ---
     float alt = uSolarAlt;
 
-    // Clear sky zenith, mid-sky, and horizon keyframes
     float3 nightZ   = float3(0.016, 0.032, 0.082);
     float3 nightM   = float3(0.045, 0.088, 0.185);
     float3 nightH   = float3(0.105, 0.175, 0.315);
@@ -523,17 +585,16 @@ half4 main(float2 fragCoord) {
     float3 midCol     = mix(cM, rM, stormBlend);
     float3 horizonCol = mix(cH, rH, stormBlend);
 
-    // Non-linear Rayleigh-inspired sky dome curve
+    // Non-linear Rayleigh-inspired sky dome curve (avoiding expensive pow calls)
     float hFactor = clamp(1.0 - skyUv.y, 0.0, 1.0);
-    float3 skyColor = mix(zenithCol, midCol, pow(hFactor, 1.05));
-    skyColor = mix(skyColor, horizonCol, pow(hFactor, 2.65));
+    float3 skyColor = mix(zenithCol, midCol, hFactor);
+    skyColor = mix(skyColor, horizonCol, hFactor * hFactor * sqrt(hFactor));
 
     // --- 2. Off-Screen Sun & Moon Origins (Strictly Around Outer Edges / Corners) ---
     float daylightFactor = normRange(alt, -12.0, 15.0);
     float warmth = clamp(1.0 - abs(alt - 2.0) / 16.0, 0.0, 1.0);
     warmth = warmth * warmth;
 
-    // Sweep sun origin strictly outside viewport: left edge -> top-left corner -> top edge -> top-right corner -> right edge
     float sunAngle = uSunArc >= 0.0
         ? mix(2.7646, 0.3770, clamp(uSunArc, 0.0, 1.0))
         : (uIsMorning > 0.5 ? 2.82 : 0.32);
@@ -550,45 +611,33 @@ half4 main(float2 fragCoord) {
     float3 bloomTint = mix(horizonCol * 1.15, float3(1.0, 0.68, 0.42), warmth);
     skyColor += bloomTint * horizBloom * (0.12 + warmth * 0.38) * (1.0 - uRainAmount * 0.72);
 
-    // --- 3. Procedural Twinkling Starfield & Subtle Clear-Night Milky Way ---
+    // --- 3. Subtle Clear-Night Milky Way Band ---
     float nightFactor = 1.0 - normRange(alt, -13.0, -1.0);
-    float starFade = nightFactor * smoothstep(0.06, 0.62, skyUv.y) * (1.0 - uRainAmount * 0.92);
-    float3 starsAccum = float3(0.0);
-    if (starFade > 0.01) {
-        float2 sUv = float2(skyUv.x * aspect, skyUv.y);
-        starsAccum += starLayer(sUv, 42.0, iTime, 1.7) * 1.15;
-        starsAccum += starLayer(sUv, 82.0, iTime, 7.3) * 0.85;
-        starsAccum += starLayer(sUv, 145.0, iTime, 15.9) * 0.55;
-
-        // Ultra-subtle diagonal Milky Way dust glow on crisp clear nights
-        float mwClear = nightFactor * (1.0 - clamp(uCloudCover * 1.6, 0.0, 1.0));
-        if (mwClear > 0.05) {
-            float mwBand = exp(-pow((skyUv.x * 0.92 - skyUv.y * 0.65 + 0.12) * 3.4, 2.0));
-            float mwDust = fbm3(sUv * 4.5 + float2(2.1, 4.3));
-            skyColor += float3(0.16, 0.23, 0.38) * mwBand * mwDust * mwClear * 0.24;
-        }
+    float mwClear = nightFactor * smoothstep(0.06, 0.62, skyUv.y) * (1.0 - uRainAmount * 0.92) * (1.0 - clamp(uCloudCover * 1.6, 0.0, 1.0));
+    if (mwClear > 0.05) {
+        float mwX = (skyUv.x * 0.92 - skyUv.y * 0.65 + 0.12) * 3.4;
+        float mwBand = exp(-(mwX * mwX));
+        float mwDust = fbm2(float2(skyUv.x * aspect, skyUv.y) * 4.5 + float2(2.1, 4.3));
+        skyColor += float3(0.16, 0.23, 0.38) * mwBand * mwDust * mwClear * 0.24;
     }
 
-    // --- 4. Off-Screen Sunbeams & Moonbeams Spilling From Corners / Edges (No Visible Discs) ---
+    // --- 4. Off-Screen Sunbeams & Moonbeams Spilling From Corners / Edges ---
     float3 beamLight = float3(0.0);
     float3 sunTint = mix(float3(1.0, 0.97, 0.88), float3(1.0, 0.76, 0.48), warmth);
     float2 moonUv = float2(0.86, 1.12);
 
     if (uSunArc >= 0.0) {
         float clearSun = 1.0 - uRainAmount * 0.82;
-        float sunFadeInOut = sin(clamp(uSunArc, 0.0, 1.0) * 3.14159265);
-        float sunStrength = (0.35 + 0.65 * pow(sunFadeInOut, 0.35)) * clearSun;
+        float sunFadeInOut = max(0.0, sin(clamp(uSunArc, 0.0, 1.0) * 3.14159265));
+        float sunStrength = (0.35 + 0.65 * sqrt(sunFadeInOut)) * clearSun;
 
-        // Broad, silky edge/corner atmospheric radiance (bright & sunlit without whiteout clipping)
         float cornerGlow = exp(-sunDist * 1.78) * 0.37 + exp(-sunDist * 3.9) * 0.20;
 
-        // Delicate volumetric diagonal crepuscular sunbeams fanning inward from the corner
         float rayAng = atan(sunDelta.y, sunDelta.x);
         float r1 = 0.5 + 0.5 * sin(rayAng * 7.0 + iTime * 0.05);
         float r2 = 0.5 + 0.5 * sin(rayAng * 13.0 - iTime * 0.035 + 1.8);
-        float r3 = 0.5 + 0.5 * sin(rayAng * 21.0 + iTime * 0.025 + 4.1);
-        float shaftPattern = pow(r1 * 0.50 + r2 * 0.32 + r3 * 0.18, 2.1);
-        float shafts = exp(-sunDist * 1.38) * shaftPattern * 0.29;
+        float sp = r1 * 0.62 + r2 * 0.38;
+        float shafts = exp(-sunDist * 1.38) * (sp * sp) * 0.29;
 
         beamLight += sunTint * (cornerGlow + shafts) * sunStrength;
     }
@@ -603,40 +652,52 @@ half4 main(float2 fragCoord) {
         float mDist = length(mDelta);
         float clearMoon = (1.0 - uRainAmount * 0.88) * (0.62 + 0.38 * clamp(uLunarPhase, 0.0, 1.0));
 
-        // Soft cool silver-blue moonlight glow & delicate moonbeams from upper corner
         float moonCornerGlow = exp(-mDist * 2.1) * 0.28 + exp(-mDist * 4.5) * 0.14;
         float mAng = atan(mDelta.y, mDelta.x);
         float mr1 = 0.5 + 0.5 * sin(mAng * 6.0 - iTime * 0.03);
         float mr2 = 0.5 + 0.5 * sin(mAng * 11.0 + iTime * 0.02 + 2.4);
-        float moonShafts = exp(-mDist * 1.55) * pow(mr1 * 0.58 + mr2 * 0.42, 2.3) * 0.18;
+        float msp = mr1 * 0.58 + mr2 * 0.42;
+        float moonShafts = exp(-mDist * 1.55) * (msp * msp) * 0.18;
 
         beamLight += float3(0.68, 0.82, 1.0) * (moonCornerGlow + moonShafts) * clearMoon;
     }
 
-    // --- 5. Volumetric Multi-Layer Domain-Warped fBM Clouds ---
+    // --- 5. Optimized Volumetric Domain-Warped Clouds (~10 noise lookups total) ---
     float drift = iTime * CLOUD_DRIFT_SPEED;
-    // Perspective sky projection: broad close clouds overhead, compressed horizon banks
     float yPersp = clamp(skyUv.y, 0.02, 1.0);
-    float perspScale = mix(2.75, 0.82, pow(yPersp, 0.62));
+    float perspScale = mix(2.75, 0.82, sqrt(yPersp));
     float2 cloudPos = float2((skyUv.x - 0.5) * aspect * perspScale, (1.0 - yPersp) * perspScale * 1.15);
 
-    // Subtle high wispy cirrus filaments (most graceful on Clear & Golden Hour skies)
-    float2 cirrusPos = cloudPos * float2(0.75, 1.85) + float2(drift * 0.65, 3.1);
-    float cirrus = fbm3(cirrusPos + fbm3(cirrusPos * 0.8) * 0.6);
-    float cirrusAlpha = smoothstep(0.56, 0.84, cirrus) * (0.28 + uCloudCover * 0.22) * smoothstep(0.08, 0.42, skyUv.y);
+    // Single-octave domain warp + 4-octave cumulus field (6 noise calls)
+    float2 warp = float2(
+        valueNoise(cloudPos * 0.72 + float2(drift * 0.42, 1.7)),
+        valueNoise(cloudPos * 0.72 + float2(-drift * 0.28, 6.3))
+    );
+    float2 warpedPos = cloudPos + (warp - 0.5) * 0.88 + float2(drift, 0.0);
+    float baseNoise = fbm4(warpedPos);
 
-    // Main volumetric cumulus / storm deck with directional sun-rim self-shadowing
-    float dMain = cloudField(cloudPos, drift, uCloudCover);
+    float threshold = mix(0.64, 0.25, uCloudCover);
+    float softness  = mix(0.24, 0.34, uCloudCover);
+    float dMain = smoothstep(threshold, threshold + softness, baseNoise) * CLOUD_DENSITY_BOOST;
+
+    // Fast 2-octave directional sample toward light source for sun-rim self-shadowing (2 noise calls)
     float2 lightTarget = uSunArc >= 0.0 ? sunUv : moonUv;
     float2 lightStep = normalize(lightTarget - skyUv + float2(0.001, 0.05)) * 0.16;
-    float dTowardLight = cloudField(cloudPos + lightStep, drift, uCloudCover);
+    float towardNoise = fbm2(warpedPos + lightStep);
+    float dTowardLight = smoothstep(threshold, threshold + softness, towardNoise) * CLOUD_DENSITY_BOOST;
 
-    // Directional diffuse lighting & cloud thickness shading
-    float rimDiff = clamp((dMain - dTowardLight) * 2.5 + 0.50, 0.0, 1.0);
+    float rimDiff = clamp((dMain - dTowardLight) * 2.4 + 0.50, 0.0, 1.0);
     float heightLight = clamp(skyUv.y * 0.45 + 0.35, 0.0, 1.0);
     float cloudShade = clamp(rimDiff * 0.72 + heightLight * 0.28, 0.0, 1.0);
 
-    // Physically-tinted cloud highlight & underside colors synced with sky phase
+    // Subtle high wispy cirrus filaments (2 noise calls, skipped in heavy rain)
+    float cirrusAlpha = 0.0;
+    if (uRainAmount < 0.85) {
+        float2 cirrusPos = cloudPos * float2(0.75, 1.85) + float2(drift * 0.65, 3.1);
+        float cirrus = fbm2(cirrusPos);
+        cirrusAlpha = smoothstep(0.56, 0.84, cirrus) * (0.26 + uCloudCover * 0.20) * smoothstep(0.08, 0.42, skyUv.y);
+    }
+
     float3 cloudLitClear = mix(
         mix(float3(0.32, 0.43, 0.62), float3(0.97, 0.98, 1.00), daylightFactor),
         float3(0.99, 0.76, 0.56),
@@ -655,53 +716,36 @@ half4 main(float2 fragCoord) {
     float3 cloudDark = mix(cloudDarkClear, cloudDarkRain, uRainAmount * 0.88);
     float3 cloudColor = mix(cloudDark, cloudLit, cloudShade);
 
-    // Signature Apple Weather silver/golden forward-scattering cloud rim near the off-screen sun corner
     if (uSunArc >= 0.0) {
         float silverLining = exp(-sunDist * 2.1) * (1.0 - dMain * 0.55) * (1.0 - uRainAmount * 0.78);
         cloudColor += sunTint * silverLining * 0.46;
     }
 
-    // Horizon atmospheric fade so clouds dissolve organically into the distance
     float horizonMask = smoothstep(0.02, 0.34, skyUv.y);
     float mainAlpha = clamp(dMain * mix(0.65, 0.94, uCloudCover) * horizonMask, 0.0, 0.94);
     float totalCloudAlpha = clamp(mainAlpha + cirrusAlpha * (1.0 - mainAlpha * 0.7), 0.0, 0.96);
-
-    // Composite stars behind drifting clouds (realistic occlusion), then layer volumetric clouds & corner beams
     float occlusion = 1.0 - totalCloudAlpha * 0.86;
-    float3 color = skyColor;
-    color += starsAccum * starFade * STAR_INTENSITY * occlusion;
 
-    // Composite wispy cirrus & volumetric cumulus clouds over sky
+    float3 color = skyColor;
     color = mix(color, mix(horizonCol, cloudLit, 0.75), cirrusAlpha * 0.65);
     color = mix(color, cloudColor, mainAlpha);
-
-    // Softly blend volumetric sunbeams / moonbeams over & through the cloud edges
     color += beamLight * (0.45 + 0.55 * occlusion);
 
-    // --- 6. GPU Light Ambient Background Rain Streaks & Subtle Mist ---
+    // Subtle lower-screen rain mist veil
     if (uRainAmount > 0.01) {
-        float rFar  = rainLayer(uv, aspect, 56.0, 6.2, 1.15, iTime, 11.3) * 0.07;
-        float rMid  = rainLayer(uv, aspect, 36.0, 4.2, 1.70, iTime, 27.9) * 0.12;
-        float rNear = rainLayer(uv, aspect, 22.0, 2.8, 2.35, iTime, 53.1) * 0.16;
-        float rainStreak = (rFar + rMid + rNear) * uRainAmount;
-
-        float3 rainTint = mix(float3(0.58, 0.70, 0.85), float3(0.86, 0.92, 0.98), daylightFactor);
-        // Very light lower-screen atmospheric mist veil
-        float mist = pow(clamp(1.0 - uv.y, 0.0, 1.0), 2.6) * 0.10 * uRainAmount;
+        float h = clamp(1.0 - uv.y, 0.0, 1.0);
+        float mist = (h * h * sqrt(h)) * 0.10 * uRainAmount;
         color = mix(color, horizonCol * 1.04, mist);
-        color += rainTint * rainStreak;
     }
 
-    // --- 7. Balanced Bright-Sky Contrast Protection & Anti-Banding Dither ---
+    // --- 6. Balanced Bright-Sky Contrast Protection & Anti-Banding Dither ---
     color *= SKY_BRIGHTNESS;
-    // Smooth photographic highlight roll-off above 0.66 so bright clouds & midday glare never wash out white text
     float lum = dot(color, float3(0.2126, 0.7152, 0.0722));
     if (lum > 0.66) {
         float targetLum = 0.66 + (lum - 0.66) / (1.0 + (lum - 0.66) * 1.65);
         color *= targetLum / max(0.0001, lum);
         lum = targetLum;
     }
-    // Natural deep-sky atmospheric contrast behind bright daytime areas (zero effect on night/dusk)
     float brightMask = smoothstep(0.62, 0.96, lum);
     float heroZone = mix(0.18, 0.52, smoothstep(0.45, 0.95, uv.y));
     float3 deepSkyTint = mix(zenithCol * 0.78, float3(0.06, 0.20, 0.42), 0.38);
@@ -711,7 +755,6 @@ half4 main(float2 fragCoord) {
     color *= (1.0 - topBottomVig);
     color = mix(color, float3(0.02, 0.04, 0.08), uScrimAlpha);
 
-    // Interleaved Gradient Noise micro-dither removes 8-bit OLED sky gradient banding
     float dither = fract(52.9829189 * fract(dot(fragCoord, float2(0.06711056, 0.00583715))));
     color += (dither - 0.5) / 255.0;
 

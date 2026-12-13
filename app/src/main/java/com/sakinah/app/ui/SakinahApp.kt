@@ -203,8 +203,8 @@ fun SakinahApp(
         }
     }
 
-    val scrollOffsetPx by remember {
-        derivedStateOf {
+    val scrollParallaxProvider: () -> Float = remember(listState) {
+        {
             if (activePage == SakinahPage.HOME && listState.firstVisibleItemIndex == 0) {
                 listState.firstVisibleItemScrollOffset.toFloat()
             } else {
@@ -229,11 +229,11 @@ fun SakinahApp(
     // Wrap entire foreground app tree in LayoutDirection.Rtl when Arabic is selected so everything flips RTL
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 1. UNCHANGED ultra-realistic GPU AGSL RuntimeShader living sky background
+            // 1. Optimized GPU AGSL RuntimeShader living sky background
             RealisticSkyBackground(
                 skyMoment = state.skyMoment,
                 palette = state.palette,
-                scrollParallaxPx = scrollOffsetPx,
+                scrollParallaxProvider = scrollParallaxProvider,
                 scrimAlpha = 0.08f,
                 modifier = Modifier.fillMaxSize()
             )
