@@ -13,10 +13,12 @@ import com.sakinah.app.domain.model.AlarmPreferences
 import com.sakinah.app.domain.model.AsrMethod
 import com.sakinah.app.domain.model.CalculationMethod
 import com.sakinah.app.domain.model.HighLatitudeRule
+import com.sakinah.app.domain.model.IqamahDurations
 import com.sakinah.app.domain.model.NotificationTone
 import com.sakinah.app.domain.model.PrayerLocation
 import com.sakinah.app.domain.model.PrayerMinuteOffsets
 import com.sakinah.app.domain.model.PrayerName
+import com.sakinah.app.domain.model.TimeFormatPreference
 import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.domain.model.WidgetStyle
 import com.sakinah.app.domain.prayer.DefaultCities
@@ -41,6 +43,7 @@ class SettingsRepository(private val context: Context) {
         val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
         val DAYLIGHT_SAVING = booleanPreferencesKey("daylight_saving")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour")
+        val TIME_FORMAT_PREF = stringPreferencesKey("time_format_preference")
         val SHOW_HIJRI_DATE = booleanPreferencesKey("show_hijri_date")
         val HIJRI_DAY_OFFSET = intPreferencesKey("hijri_day_offset")
         val USE_ARABIC_NUMERALS = booleanPreferencesKey("use_arabic_numerals")
@@ -54,6 +57,8 @@ class SettingsRepository(private val context: Context) {
         val ENABLED_PRAYER_ALERTS = stringSetPreferencesKey("enabled_prayer_alerts")
         val ALARM_PREFS_JSON = stringPreferencesKey("alarm_prefs_json")
         val WIDGET_STYLE = stringPreferencesKey("widget_style")
+        val IQAMAH_TIMER_ENABLED = booleanPreferencesKey("iqamah_timer_enabled")
+        val IQAMAH_DURATIONS_JSON = stringPreferencesKey("iqamah_durations_json")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val PERSISTENT_NOTIFICATION_ENABLED = booleanPreferencesKey("persistent_notification_enabled")
     }
@@ -119,6 +124,23 @@ class SettingsRepository(private val context: Context) {
             ?.let { runCatching { WidgetStyle.valueOf(it) }.getOrNull() }
             ?: WidgetStyle.FROSTED_GLASS
 
+        val iqamahDurations = prefs[Keys.IQAMAH_DURATIONS_JSON]
+            ?.let(::decodeIqamahDurations)
+            ?: IqamahDurations()
+
+        val timeFormatPref = prefs[Keys.TIME_FORMAT_PREF]
+            ?.let { runCatching { TimeFormatPreference.valueOf(it) }.getOrNull() }
+            ?: prefs[Keys.USE_24_HOUR]?.let { is24 ->
+                if (is24) TimeFormatPreference.TWENTY_FOUR_HOUR else TimeFormatPreference.TWELVE_HOUR
+            }
+            ?: TimeFormatPreference.SYSTEM_DEFAULT
+
+        val resolvedUse24Hour = when (timeFormatPref) {
+            TimeFormatPreference.SYSTEM_DEFAULT -> android.text.format.DateFormat.is24HourFormat(context)
+            TimeFormatPreference.TWELVE_HOUR -> false
+            TimeFormatPreference.TWENTY_FOUR_HOUR -> true
+        }
+
         UserSettings(
             selectedLocation = selectedLocation,
             savedLocations = savedLocations,
@@ -129,8 +151,9 @@ class SettingsRepository(private val context: Context) {
             asrMethod = asrMethod,
             highLatitudeRule = highLatRule,
             daylightSavingEnabled = prefs[Keys.DAYLIGHT_SAVING] ?: false,
-            use24HourFormat = prefs[Keys.USE_24_HOUR] ?: false,
-            showHijriDate = prefs[Keys.SHOW_HIJRI_DATE] ?: true,
+            timeFormatPreference = timeFormatPref,
+            use24HourFormat = resolvedUse24Hour,
+            showHijriDate = true,
             hijriDayOffset = (prefs[Keys.HIJRI_DAY_OFFSET] ?: 0).coerceIn(-2, 2),
             useArabicNumerals = prefs[Keys.USE_ARABIC_NUMERALS] ?: false,
             showTomorrowPrayers = prefs[Keys.SHOW_TOMORROW_PRAYERS] ?: true,
@@ -143,6 +166,8 @@ class SettingsRepository(private val context: Context) {
             enabledPrayerAlerts = enabledAlerts,
             alarmPreferences = alarmPrefs,
             widgetStyle = widgetStyle,
+            iqamahTimerEnabled = prefs[Keys.IQAMAH_TIMER_ENABLED] ?: false,
+            iqamahDurations = iqamahDurations,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIFICATION_ENABLED] ?: false
         )
@@ -376,6 +401,47 @@ class SettingsRepository(private val context: Context) {
         )
     }.getOrDefault(PrayerMinuteOffsets())
 
+    suspend fun setTimeFormatPreference(preference: TimeFormatPreference) {
+        context.sakinahDataStore.edit { prefs ->
+            prefs[Keys.TIME_FORMAT_PREF] = preference.name
+        }
+    }
+
+    suspend fun setIqamahTimerEnabled(enabled: Boolean) {
+        context.sakinahDataStore.edit { prefs ->
+            prefs[Keys.IQAMAH_TIMER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateIqamahDuration(prayer: PrayerName, minutes: Int) {
+        context.sakinahDataStore.edit { prefs ->
+            val current = prefs[Keys.IQAMAH_DURATIONS_JSON]
+                ?.let(::decodeIqamahDurations)
+                ?: IqamahDurations()
+            val updated = current.withMinutes(prayer, minutes)
+            prefs[Keys.IQAMAH_DURATIONS_JSON] = encodeIqamahDurations(updated).toString()
+        }
+    }
+
+    private fun encodeIqamahDurations(durations: IqamahDurations): JSONObject = JSONObject().apply {
+        put("fajr", durations.fajr)
+        put("dhuhr", durations.dhuhr)
+        put("asr", durations.asr)
+        put("maghrib", durations.maghrib)
+        put("isha", durations.isha)
+    }
+
+    private fun decodeIqamahDurations(raw: String): IqamahDurations = runCatching {
+        val obj = JSONObject(raw)
+        IqamahDurations(
+            fajr = obj.optInt("fajr", 20).coerceIn(0, 60),
+            dhuhr = obj.optInt("dhuhr", 15).coerceIn(0, 60),
+            asr = obj.optInt("asr", 15).coerceIn(0, 60),
+            maghrib = obj.optInt("maghrib", 10).coerceIn(0, 60),
+            isha = obj.optInt("isha", 15).coerceIn(0, 60)
+        )
+    }.getOrDefault(IqamahDurations())
+
     private fun encodeAlarmPreferences(prefs: AlarmPreferences): JSONObject = JSONObject().apply {
         val leads = JSONObject()
         prefs.leadMinutes.forEach { (prayer, mins) -> leads.put(prayer.name, mins) }
@@ -438,6 +504,11 @@ class SettingsRepository(private val context: Context) {
         put("shortAthkarEnabled", prefs.shortAthkarEnabled)
         put("shortAthkarDailyCount", prefs.shortAthkarDailyCount)
         put("appUpdatesEnabled", prefs.appUpdatesEnabled)
+        put("silentDuringPrayerEnabled", prefs.silentDuringPrayerEnabled)
+        put("silentDurationMinutes", prefs.silentDurationMinutes)
+        val silentArr = JSONArray()
+        prefs.silentPrayers.forEach { silentArr.put(it.name) }
+        put("silentPrayers", silentArr)
     }
 
     private fun decodeAlarmPreferences(raw: String): AlarmPreferences = runCatching {
@@ -513,7 +584,22 @@ class SettingsRepository(private val context: Context) {
             salawatEnabled = obj.optBoolean("salawatEnabled", true),
             shortAthkarEnabled = obj.optBoolean("shortAthkarEnabled", true),
             shortAthkarDailyCount = obj.optInt("shortAthkarDailyCount", 3).coerceIn(1, 10),
-            appUpdatesEnabled = obj.optBoolean("appUpdatesEnabled", false)
+            appUpdatesEnabled = obj.optBoolean("appUpdatesEnabled", false),
+            silentDuringPrayerEnabled = obj.optBoolean("silentDuringPrayerEnabled", false),
+            silentDurationMinutes = obj.optInt("silentDurationMinutes", 20).coerceIn(5, 60),
+            silentPrayers = obj.optJSONArray("silentPrayers")?.let { arr ->
+                buildSet {
+                    for (i in 0 until arr.length()) {
+                        runCatching { PrayerName.valueOf(arr.optString(i)) }.getOrNull()?.let(::add)
+                    }
+                }
+            } ?: setOf(
+                PrayerName.FAJR,
+                PrayerName.DHUHR,
+                PrayerName.ASR,
+                PrayerName.MAGHRIB,
+                PrayerName.ISHA
+            )
         )
     }.getOrDefault(AlarmPreferences())
 }

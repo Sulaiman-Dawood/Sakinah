@@ -93,6 +93,7 @@ private fun estimatedReciterSizeMb(reciter: QuranReciter): Double {
         folder.contains("192kbps") -> 1100.0
         folder.contains("128kbps") -> 750.0
         folder.contains("64kbps") -> 400.0
+        folder.contains("48kbps") -> 300.0
         folder.contains("40kbps") -> 260.0
         folder.contains("32kbps") -> 210.0
         else -> 400.0
@@ -220,7 +221,7 @@ private suspend fun downloadReciterOffline(
     }.getOrDefault(false)
 }
 
-private suspend fun downloadArabicTafsirAll(
+internal suspend fun downloadArabicTafsirAll(
     context: Context,
     onProgress: (Float) -> Unit
 ): Boolean = withContext(Dispatchers.IO) {
@@ -260,7 +261,7 @@ private suspend fun downloadArabicTafsirAll(
     }.getOrDefault(false)
 }
 
-private suspend fun downloadEnglishTafsirAll(
+internal suspend fun downloadEnglishTafsirAll(
     context: Context,
     onProgress: (Float) -> Unit
 ): Boolean = withContext(Dispatchers.IO) {
@@ -424,57 +425,15 @@ internal fun OfflineAssetsSubPage(
             snapshot.audioCacheBytes
     )
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    SettingsSubPageScaffold(
+        title = if (isAr) "تنزيل الموارد" else "Offline Assets",
+        subtitle = if (isAr) {
+            "المساحة المستخدمة: ${fmtMb(totalDownloadedMb)}"
+        } else {
+            "Downloaded storage: ${fmtMb(totalDownloadedMb)}"
+        },
+        onBack = onBack
     ) {
-        item(key = "assets_header") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
-                        .background(DimensionTokens.Graphite.copy(alpha = 0.52f))
-                        .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(DimensionTokens.RadiusPill))
-                        .clickable(onClick = onBack)
-                ) {
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.CaretLeft),
-                        contentDescription = null,
-                        tint = DimensionTokens.SnowWhite,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isAr) "تنزيل الموارد" else "Offline Assets",
-                        color = DimensionTokens.SnowWhite,
-                        fontFamily = InterDisplayFontFamily,
-                        fontSize = 28.sp,
-                        lineHeight = 32.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = if (isAr) {
-                            "المساحة المستخدمة: ${fmtMb(totalDownloadedMb)}"
-                        } else {
-                            "Downloaded storage: ${fmtMb(totalDownloadedMb)}"
-                        },
-                        color = DimensionTokens.Ash,
-                        fontSize = 12.5.sp
-                    )
-                }
-            }
-        }
-
         if (statusBanner != null) {
             item(key = "assets_banner") {
                 Box(
@@ -496,18 +455,13 @@ internal fun OfflineAssetsSubPage(
 
         // 1. Mushaf Fonts & Tafsir
         item(key = "assets_mushaf_tafsir") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isAr) "المصحف والتفسير" else "Mushaf & Tafsir",
-                    color = DimensionTokens.Ash,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                SakinahGlassCard(isRaining = isRaining) {
-                    val mushafDone = snapshot.mushafPagesAvailable >= 604
+            SettingsGroupCard(
+                title = if (isAr) "المصحف والتفسير" else "Mushaf & Tafsir",
+                isRaining = isRaining
+            ) {
+                val mushafDone = snapshot.mushafPagesAvailable >= 604
                     AssetDownloadRow(
-                        title = if (isAr) "خطوط المصحف (604 صفحة)" else "Mushaf Fonts (604 pages)",
+                        title = if (isAr) "خطوط المصحف" else "Mushaf Fonts",
                         subtitle = if (mushafDone) {
                             if (isAr) "مكتمل · ${fmtMb(bytesToMb(snapshot.mushafBytes))}" else "Downloaded · ${fmtMb(bytesToMb(snapshot.mushafBytes))}"
                         } else {
@@ -539,7 +493,7 @@ internal fun OfflineAssetsSubPage(
 
                     val arTafsirDone = snapshot.arTafsirCount >= 6000
                     AssetDownloadRow(
-                        title = if (isAr) "التفسير الميسّر (العربية)" else "Tafsir Al-Muyassar (Arabic)",
+                        title = if (isAr) "التفسير الميسّر" else "Tafsir Al-Muyassar",
                         subtitle = if (arTafsirDone) {
                             if (isAr) "مكتمل · ${fmtMb(bytesToMb(snapshot.arTafsirBytes))}" else "Downloaded · ${fmtMb(bytesToMb(snapshot.arTafsirBytes))}"
                         } else {
@@ -570,7 +524,7 @@ internal fun OfflineAssetsSubPage(
 
                     val enTafsirDone = snapshot.enTafsirCount >= 5500
                     AssetDownloadRow(
-                        title = if (isAr) "المختصر في التفسير (الإنجليزية)" else "Al-Mukhtasar Tafsir (English)",
+                        title = if (isAr) "المختصر في التفسير" else "Al-Mukhtasar Tafsir",
                         subtitle = if (enTafsirDone) {
                             if (isAr) "مكتمل · ${fmtMb(bytesToMb(snapshot.enTafsirBytes))}" else "Downloaded · ${fmtMb(bytesToMb(snapshot.enTafsirBytes))}"
                         } else {
@@ -596,22 +550,16 @@ internal fun OfflineAssetsSubPage(
                             }
                         } else null
                     )
-                }
             }
         }
 
         // 2. Per-Reciter Offline Downloads
         item(key = "assets_reciters") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isAr) "تلاوات القرّاء (القرآن كاملاً)" else "Quran Reciters (Full Audio)",
-                    color = DimensionTokens.Ash,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                SakinahGlassCard(isRaining = isRaining) {
-                    QuranReciterCatalog.reciters.forEachIndexed { idx, reciter ->
+            SettingsGroupCard(
+                title = if (isAr) "تلاوات القرّاء" else "Quran Reciters",
+                isRaining = isRaining
+            ) {
+                QuranReciterCatalog.reciters.forEachIndexed { idx, reciter ->
                         if (idx > 0) {
                             HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
                         }
@@ -620,22 +568,18 @@ internal fun OfflineAssetsSubPage(
                         val downloadedBytes = stat?.bytes ?: 0L
                         val isComplete = downloadedAyahs >= TOTAL_QURAN_AYAHS
                         val estMb = estimatedReciterSizeMb(reciter)
-                        val styleLabel = when (reciter.style) {
-                            RecitationStyle.MURATTAL -> if (isAr) "مرتّل" else "Murattal"
-                            RecitationStyle.MUJAWWAD -> if (isAr) "مجوّد" else "Mujawwad"
-                        }
                         val subtitle = when {
                             isComplete -> if (isAr) {
-                                "$styleLabel · مكتمل (${fmtMb(bytesToMb(downloadedBytes))})"
+                                "مكتمل · ${fmtMb(bytesToMb(downloadedBytes))}"
                             } else {
-                                "$styleLabel · Downloaded (${fmtMb(bytesToMb(downloadedBytes))})"
+                                "Downloaded · ${fmtMb(bytesToMb(downloadedBytes))}"
                             }
                             downloadedAyahs > 0 -> if (isAr) {
-                                "$styleLabel · ${dig("$downloadedAyahs / $TOTAL_QURAN_AYAHS")} آية (${fmtMb(bytesToMb(downloadedBytes))})"
+                                "${dig("$downloadedAyahs / $TOTAL_QURAN_AYAHS")} آية · ${fmtMb(bytesToMb(downloadedBytes))}"
                             } else {
-                                "$styleLabel · $downloadedAyahs / $TOTAL_QURAN_AYAHS ayahs (${fmtMb(bytesToMb(downloadedBytes))})"
+                                "$downloadedAyahs / $TOTAL_QURAN_AYAHS ayahs · ${fmtMb(bytesToMb(downloadedBytes))}"
                             }
-                            else -> styleLabel
+                            else -> ""
                         }
                         val downloadId = "reciter_${reciter.id}"
                         AssetDownloadRow(
@@ -659,28 +603,22 @@ internal fun OfflineAssetsSubPage(
                                 }
                             } else null
                         )
-                    }
                 }
             }
         }
 
         // 3. Streaming Audio Cache
         item(key = "assets_audio_cache") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isAr) "ذاكرة التلاوات المؤقتة" else "Streaming Audio Cache",
-                    color = DimensionTokens.Ash,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                SakinahGlassCard(isRaining = isRaining) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
+            SettingsGroupCard(
+                title = if (isAr) "ذاكرة التلاوات المؤقتة" else "Streaming Audio Cache",
+                isRaining = isRaining
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp)
+                ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (isAr) "التلاوات المستمع إليها مؤخراً" else "Recently Played Audio Cache",
@@ -718,23 +656,17 @@ internal fun OfflineAssetsSubPage(
                                 )
                             }
                         }
-                    }
                 }
             }
         }
 
         // 4. Included Bundled Offline Assets
         item(key = "assets_included") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isAr) "مضمّنة للعمل بدون إنترنت" else "Included Offline",
-                    color = DimensionTokens.Ash,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                SakinahGlassCard(isRaining = isRaining) {
-                    BundledAssetRow(
+            SettingsGroupCard(
+                title = if (isAr) "مضمّنة للعمل بدون إنترنت" else "Included Offline",
+                isRaining = isRaining
+            ) {
+                BundledAssetRow(
                         title = if (isAr) "نص القرآن الكريم وتخطيط المصحف" else "Full Quran Text & Mushaf Layout",
                         sizeLabel = fmtMb(1.8),
                         readyLabel = if (isAr) "جاهز" else "Included"
@@ -751,7 +683,6 @@ internal fun OfflineAssetsSubPage(
                         sizeLabel = fmtMb(3.2),
                         readyLabel = if (isAr) "جاهز" else "Included"
                     )
-                }
             }
         }
     }
@@ -804,14 +735,16 @@ private fun AssetDownloadRow(
                         softWrap = false
                     )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = DimensionTokens.Ash,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        color = DimensionTokens.Ash,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             when {

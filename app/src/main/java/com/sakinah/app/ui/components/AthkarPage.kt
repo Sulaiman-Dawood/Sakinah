@@ -166,7 +166,7 @@ fun AthkarPage(
                 useArabicNumerals = settings.useArabicNumerals,
                 isRaining = isRaining,
                 remainingForItem = { item -> remainingMap[item.id] ?: item.repeatCount },
-                onNext = {
+                onTapCard = {
                     val item = activeCollection.items[currentIdx]
                     val current = remainingMap[item.id] ?: item.repeatCount
                     if (item.repeatCount > 1 && current > 1) {
@@ -178,6 +178,13 @@ fun AthkarPage(
                         } else {
                             completedMap[activeCollection.id] = true
                         }
+                    }
+                },
+                onNext = {
+                    if (currentIdx < activeCollection.items.lastIndex) {
+                        indexMap[activeCollection.id] = currentIdx + 1
+                    } else {
+                        completedMap[activeCollection.id] = true
                     }
                 },
                 onPrevious = {
@@ -415,6 +422,7 @@ private fun AthkarReaderView(
     useArabicNumerals: Boolean,
     isRaining: Boolean,
     remainingForItem: (com.sakinah.app.domain.model.DhikrItem) -> Int,
+    onTapCard: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onResetCollection: () -> Unit,
@@ -624,7 +632,7 @@ private fun AthkarReaderView(
                 }
             }
         } else {
-            // Viewport-fitting frosted glass card (non-tappable; internal scroll for long texts)
+            // Viewport-fitting frosted glass card (tap to count; internal scroll for long texts)
             val cardShape = RoundedCornerShape(DimensionTokens.RadiusCard)
             Column(
                 modifier = Modifier
@@ -634,6 +642,12 @@ private fun AthkarReaderView(
                     .background(DimensionTokens.GlassCardBase)
                     .background(DimensionTokens.GlassCardFrosted)
                     .border(1.dp, DimensionTokens.HairlineBorder, cardShape)
+                    .clickable {
+                        haptic.performHapticFeedback(
+                            if (hasRepeats && remaining > 1) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress
+                        )
+                        onTapCard()
+                    }
                     .padding(horizontal = 22.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -758,9 +772,7 @@ private fun AthkarReaderView(
                         .background(DimensionTokens.Graphite.copy(alpha = 0.56f))
                         .border(1.dp, DimensionTokens.HairlineBorder, navBtnShape)
                         .clickable {
-                            haptic.performHapticFeedback(
-                                if (hasRepeats && remaining > 1) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress
-                            )
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onNext()
                         }
                         .padding(vertical = 13.dp, horizontal = 10.dp)

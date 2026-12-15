@@ -10,6 +10,8 @@ import com.sakinah.app.domain.model.QuranJuzEntry
 import com.sakinah.app.domain.model.QuranSearchResult
 import com.sakinah.app.domain.model.QuranSurah
 import com.sakinah.app.domain.model.QuranTextNormalizer
+import com.sakinah.app.domain.model.AppLanguage
+import com.sakinah.app.domain.model.TafsirBook
 import com.sakinah.app.domain.model.TafsirLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -326,17 +328,20 @@ class QuranRepository(private val context: Context) {
     }
 
     /**
-     * Fetches concise verse-by-verse Tafsir on demand and persists it to disk so previously viewed verses remain available offline.
-     * - Arabic: Tafsir Al-Muyassar (AlQuran.cloud)
-     * - English: Al-Mukhtasar fi Tafsir al-Quran al-Karim (QuranEnc) — concise 2-4 sentence tafsir matching Al-Muyassar.
+     * Fetches Tafsir for a specific [TafsirBook] in the app's active [language] (Arabic or English),
+     * with disk caching in [tafsirCacheDir]:
+     * - Arabic: fetches directly from jsDelivr CDN (`spa5k/tafsir_api`) with GitHub raw / AlQuran.cloud fallback.
+     * - English: fetches native English edition where available (Al-Mukhtasar, Ibn Kathir), or translates
+     *   the authoritative Arabic edition on demand (cached locally on disk).
      */
     suspend fun fetchTafsir(
         surahNumber: Int,
         ayahNumber: Int,
-        tafsirLanguage: TafsirLanguage
+        book: TafsirBook,
+        language: AppLanguage
     ): Result<String> = withContext(Dispatchers.IO) {
-        val langTag = if (tafsirLanguage == TafsirLanguage.ARABIC) "ar_muyassar" else "en_mokhtasar"
-        val cacheFile = File(tafsirCacheDir, "${langTag}_${surahNumber}_${ayahNumber}.txt")
+        val langCode = if (language == AppLanguage.ARABIC) "ar" else "en"
+        val cacheFile = File(tafsirCacheDir, "${book.id}_${langCode}_${surahNumber}_${ayahNumber}.txt")
         if (cacheFile.exists()) {
             val cached = runCatching { cacheFile.readText(Charsets.UTF_8) }.getOrNull()
             if (!cached.isNullOrBlank()) {
@@ -344,27 +349,117 @@ class QuranRepository(private val context: Context) {
             }
         }
 
+        // Check legacy offline cache files for Muyassar (AR) / Mukhtasar (EN)
+        val legacyFile = when {
+            language == AppLanguage.ARABIC && book == TafsirBook.MUYASSAR ->
+                File(tafsirCacheDir, "ar_muyassar_${surahNumber}_${ayahNumber}.txt")
+            language == AppLanguage.ENGLISH && book == TafsirBook.MUKHTASAR ->
+                File(tafsirCacheDir, "en_mokhtasar_${surahNumber}_${ayahNumber}.txt")
+            else -> null
+        }
+        if (legacyFile != null && legacyFile.exists()) {
+            val cached = runCatching { legacyFile.readText(Charsets.UTF_8) }.getOrNull()
+            if (!cached.isNullOrBlank()) {
+                return@withContext Result.success(cached)
+            }
+        }
+
         runCatching {
-            val text = when (tafsirLanguage) {
-                TafsirLanguage.ARABIC -> {
-                    runCatching {
-                        val url = URL("https://api.alquran.cloud/v1/ayah/$surahNumber:$ayahNumber/ar.muyassar")
-                        val root = JSONObject(httpGet(url))
-                        root.getJSONObject("data").getString("text").trim()
-                    }.getOrElse {
-                        val url = URL("https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/ar-tafsir-muyassar/$surahNumber/$ayahNumber.json")
-                        val root = JSONObject(httpGet(url))
-                        cleanTafsirText(root.optString("text", ""))
+            val text = when (language) {
+                AppLanguage.ARABIC -> fetchArabicTafsirForBook(surahNumber, ayahNumber, book)
+                AppLanguage.ENGLISH -> {
+                    val nativeSlug = book.englishSlug
+                    if (nativeSlug != null) {
+                        fetchFromCdnSlug(nativeSlug, surahNumber, ayahNumber)
+                            ?: if (book == TafsirBook.MUKHTASAR) fetchEnglishMukhtasar(surahNumber, ayahNumber) else ""
+                    } else {
+                        val arabicSource = fetchArabicTafsirForBook(surahNumber, ayahNumber, book)
+                        if (arabicSource.isBlank()) "" else translateArabicToEnglish(arabicSource)
                     }
-                }
-                TafsirLanguage.ENGLISH -> {
-                    fetchEnglishMukhtasar(surahNumber, ayahNumber)
                 }
             }
             if (text.isBlank()) error("Empty Tafsir response")
             runCatching { cacheFile.writeText(text, Charsets.UTF_8) }
             text
         }
+    }
+
+    suspend fun fetchTafsir(
+        surahNumber: Int,
+        ayahNumber: Int,
+        tafsirLanguage: TafsirLanguage
+    ): Result<String> {
+        val appLang = if (tafsirLanguage == TafsirLanguage.ARABIC) AppLanguage.ARABIC else AppLanguage.ENGLISH
+        val book = if (tafsirLanguage == TafsirLanguage.ARABIC) TafsirBook.MUYASSAR else TafsirBook.MUKHTASAR
+        return fetchTafsir(surahNumber, ayahNumber, book, appLang)
+    }
+
+    private fun fetchArabicTafsirForBook(
+        surahNumber: Int,
+        ayahNumber: Int,
+        book: TafsirBook
+    ): String {
+        val fromCdn = fetchFromCdnSlug(book.arabicSlug, surahNumber, ayahNumber)
+        if (!fromCdn.isNullOrBlank()) return fromCdn
+        if (book == TafsirBook.MUYASSAR) {
+            return runCatching {
+                val url = URL("https://api.alquran.cloud/v1/ayah/$surahNumber:$ayahNumber/ar.muyassar")
+                val root = JSONObject(httpGet(url))
+                cleanTafsirText(root.getJSONObject("data").getString("text"))
+            }.getOrDefault("")
+        }
+        return ""
+    }
+
+    private fun fetchFromCdnSlug(
+        slug: String,
+        surahNumber: Int,
+        ayahNumber: Int
+    ): String? {
+        val urls = listOf(
+            "https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/$slug/$surahNumber/$ayahNumber.json",
+            "https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir/$slug/$surahNumber/$ayahNumber.json"
+        )
+        for (endpoint in urls) {
+            val txt = runCatching {
+                val root = JSONObject(httpGet(URL(endpoint)))
+                cleanTafsirText(root.optString("text", ""))
+            }.getOrNull()
+            if (!txt.isNullOrBlank()) return txt
+        }
+        return null
+    }
+
+    private fun translateArabicToEnglish(arabicText: String): String {
+        // Split long classical Tafsir (e.g. Tabari / Sa'di) into <=1400-char chunks at sentence boundaries
+        val chunks = mutableListOf<String>()
+        var remaining = arabicText.trim()
+        while (remaining.length > 1400) {
+            val cut = remaining.lastIndexOfAny(charArrayOf('.', '۔', '،', '\n', ' '), startIndex = 1400)
+                .takeIf { it > 400 } ?: 1400
+            chunks += remaining.substring(0, cut).trim()
+            remaining = remaining.substring(cut).trim()
+        }
+        if (remaining.isNotEmpty()) chunks += remaining
+
+        val translatedParts = chunks.mapNotNull { chunk ->
+            runCatching {
+                val q = java.net.URLEncoder.encode(chunk, "UTF-8")
+                val url = URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ar&tl=en&dt=t&q=$q")
+                val raw = httpGet(url)
+                val outer = org.json.JSONArray(raw)
+                val segments = outer.optJSONArray(0) ?: return@runCatching null
+                buildString {
+                    for (i in 0 until segments.length()) {
+                        val seg = segments.optJSONArray(i) ?: continue
+                        val part = seg.optString(0, "")
+                        if (part.isNotEmpty()) append(part)
+                    }
+                }.trim()
+            }.getOrNull()
+        }
+        val joined = translatedParts.filter { it.isNotBlank() }.joinToString(" ").trim()
+        return joined.ifBlank { arabicText }
     }
 
     private fun fetchEnglishMukhtasar(surahNumber: Int, ayahNumber: Int): String {

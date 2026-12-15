@@ -7,7 +7,7 @@
     android:minResizeHeight="105dp"
     android:minResizeWidth="230dp"
     android:minWidth="270dp"
-    android:previewLayout="@layout/widget_quran_progress"
+    android:previewLayout="@layout/widget_preview_quran_progress"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="4"

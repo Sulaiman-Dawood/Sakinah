@@ -17,7 +17,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -25,16 +28,19 @@ import com.sakinah.app.MainActivity
 import com.sakinah.app.R
 import com.sakinah.app.data.preferences.SettingsRepository
 import com.sakinah.app.domain.model.AppLanguage
+import com.sakinah.app.domain.model.PrayerName
 import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.domain.prayer.HijriDateFormatter
 import com.sakinah.app.domain.prayer.PrayerTimeCalculator
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.widget.SakinahWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -278,33 +284,26 @@ class PersistentPrayerService : Service() {
                 daylightSavingEnabled = settings.daylightSavingEnabled
             )
             val active = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
-            val nextPrayerLabel = active.nextPrayerName.localizedName(lang)
-            val nextTimeStr = SakinahLocalization.formatTime(
-                active.nextPrayerTime,
-                settings.use24HourFormat,
-                lang,
-                arNums
+            val iqamah = SakinahWidgetUpdater.resolveActiveIqamah(
+                now = now,
+                schedule = schedule,
+                durations = settings.iqamahDurations,
+                enabled = settings.iqamahTimerEnabled
             )
+            val targetTime = iqamah?.iqamahTime ?: active.nextPrayerTime
+            val highlightedPrayer = iqamah?.prayerName ?: active.nextPrayerName
 
-            // Remaining duration rounded cleanly to minutes (with live chronometer in header for seconds)
-            val totalMinutes = ((active.remainingMillis + 59_999L) / 60_000L).coerceAtLeast(1L)
-            val remHours = totalMinutes / 60L
-            val remMins = totalMinutes % 60L
-            val remainingText = if (isAr) {
-                when {
-                    remHours > 0 && remMins > 0 -> dig("متبقي $remHours س $remMins د")
-                    remHours > 0 -> dig("متبقي $remHours س")
-                    else -> dig("متبقي $remMins د")
-                }
+            val primaryTitle = if (iqamah != null) {
+                val iqamahTimeStr = SakinahLocalization.formatTime(iqamah.iqamahTime, settings.use24HourFormat, lang, arNums)
+                val pName = iqamah.prayerName.localizedName(lang)
+                if (isAr) "الإقامة · $pName · $iqamahTimeStr" else "Iqamah · $pName · $iqamahTimeStr"
             } else {
-                when {
-                    remHours > 0 && remMins > 0 -> "In ${remHours}h ${remMins}m"
-                    remHours > 0 -> "In ${remHours}h"
-                    else -> "In ${remMins}m"
-                }
+                val nextPrayerLabel = active.nextPrayerName.localizedName(lang)
+                val nextTimeStr = SakinahLocalization.formatTime(active.nextPrayerTime, settings.use24HourFormat, lang, arNums)
+                "$nextPrayerLabel · $nextTimeStr"
             }
 
-            // Today's Hijri + Gregorian date
+            // Today's Hijri + Gregorian date + City
             val hijri = HijriDateFormatter.format(today, settings.hijriDayOffset)
             val hijriText = dig(if (isAr) "${hijri.day} ${hijri.arabicMonthName}" else "${hijri.day} ${hijri.monthName}")
             val gregPattern = if (isAr) "d MMM" else "EEE, MMM d"
@@ -312,20 +311,94 @@ class PersistentPrayerService : Service() {
             val gregText = dig(now.format(DateTimeFormatter.ofPattern(gregPattern, gregLocale)))
             val cityLabel = SakinahLocalization.localizeCityName(settings.selectedLocation.name, lang)
 
-            val title = "$nextPrayerLabel · $nextTimeStr"
-            val body = "$remainingText · $hijriText · $gregText"
-            val nextEpochMs = active.nextPrayerTime.toInstant().toEpochMilli()
+            val collapsedSub = if (cityLabel.isNotBlank()) "$cityLabel · $hijriText" else "$hijriText · $gregText"
+            val expandedSub = if (cityLabel.isNotBlank()) "$cityLabel · $hijriText · $gregText" else "$hijriText · $gregText"
+
+            val remainingMs = Duration.between(now, targetTime).toMillis().coerceAtLeast(1_000L)
+            val chronoBase = SystemClock.elapsedRealtime() + remainingMs
+
+            // Collapsed custom RemoteViews
+            val collapsedViews = RemoteViews(context.packageName, R.layout.notification_prayer_collapsed).apply {
+                if (isAr) {
+                    setViewVisibility(R.id.notif_collapsed_rtl, View.VISIBLE)
+                    setViewVisibility(R.id.notif_collapsed_ltr, View.GONE)
+                    setTextViewText(R.id.notif_title_rtl, primaryTitle)
+                    setTextViewText(R.id.notif_sub_rtl, collapsedSub)
+                    setChronometerCountDown(R.id.notif_chrono_rtl, true)
+                    setChronometer(R.id.notif_chrono_rtl, chronoBase, null, true)
+                } else {
+                    setViewVisibility(R.id.notif_collapsed_ltr, View.VISIBLE)
+                    setViewVisibility(R.id.notif_collapsed_rtl, View.GONE)
+                    setTextViewText(R.id.notif_title_ltr, primaryTitle)
+                    setTextViewText(R.id.notif_sub_ltr, collapsedSub)
+                    setChronometerCountDown(R.id.notif_chrono_ltr, true)
+                    setChronometer(R.id.notif_chrono_ltr, chronoBase, null, true)
+                }
+            }
+
+            // Expanded custom RemoteViews with 6-column prayer strip
+            val expandedViews = RemoteViews(context.packageName, R.layout.notification_prayer_expanded).apply {
+                if (isAr) {
+                    setViewVisibility(R.id.notif_exp_header_rtl, View.VISIBLE)
+                    setViewVisibility(R.id.notif_exp_header_ltr, View.GONE)
+                    setTextViewText(R.id.notif_exp_title_rtl, primaryTitle)
+                    setTextViewText(R.id.notif_exp_sub_rtl, expandedSub)
+                    setChronometerCountDown(R.id.notif_exp_chrono_rtl, true)
+                    setChronometer(R.id.notif_exp_chrono_rtl, chronoBase, null, true)
+                } else {
+                    setViewVisibility(R.id.notif_exp_header_ltr, View.VISIBLE)
+                    setViewVisibility(R.id.notif_exp_header_rtl, View.GONE)
+                    setTextViewText(R.id.notif_exp_title_ltr, primaryTitle)
+                    setTextViewText(R.id.notif_exp_sub_ltr, expandedSub)
+                    setChronometerCountDown(R.id.notif_exp_chrono_ltr, true)
+                    setChronometer(R.id.notif_exp_chrono_ltr, chronoBase, null, true)
+                }
+
+                val slots = listOf(
+                    PrayerName.FAJR to schedule.fajr,
+                    PrayerName.SUNRISE to schedule.sunrise,
+                    PrayerName.DHUHR to schedule.dhuhr,
+                    PrayerName.ASR to schedule.asr,
+                    PrayerName.MAGHRIB to schedule.maghrib,
+                    PrayerName.ISHA to schedule.isha
+                )
+                val orderedSlots = if (isAr) slots.reversed() else slots
+                val compactPattern = if (settings.use24HourFormat) "HH:mm" else "h:mm"
+                val timeFmt = DateTimeFormatter.ofPattern(compactPattern, Locale.US)
+
+                val slotContainerIds = intArrayOf(
+                    R.id.notif_slot_0, R.id.notif_slot_1, R.id.notif_slot_2,
+                    R.id.notif_slot_3, R.id.notif_slot_4, R.id.notif_slot_5
+                )
+                val slotNameIds = intArrayOf(
+                    R.id.notif_slot_0_name, R.id.notif_slot_1_name, R.id.notif_slot_2_name,
+                    R.id.notif_slot_3_name, R.id.notif_slot_4_name, R.id.notif_slot_5_name
+                )
+                val slotTimeIds = intArrayOf(
+                    R.id.notif_slot_0_time, R.id.notif_slot_1_time, R.id.notif_slot_2_time,
+                    R.id.notif_slot_3_time, R.id.notif_slot_4_time, R.id.notif_slot_5_time
+                )
+
+                orderedSlots.forEachIndexed { idx, (prayer, time) ->
+                    val isHighlighted = prayer == highlightedPrayer
+                    setInt(
+                        slotContainerIds[idx],
+                        "setBackgroundResource",
+                        if (isHighlighted) R.drawable.notif_active_cell_bg else 0
+                    )
+                    setTextViewText(slotNameIds[idx], prayer.localizedName(lang))
+                    setTextViewText(slotTimeIds[idx], dig(time.format(timeFmt)))
+                }
+            }
 
             return NotificationCompat.Builder(context, CHANNEL_PERSISTENT_PRAYER)
                 .setSmallIcon(R.drawable.ic_lucide_moon_star)
-                .setSubText(cityLabel)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setWhen(nextEpochMs)
-                .setShowWhen(true)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
+                .setContentTitle(primaryTitle)
+                .setContentText(collapsedSub)
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(collapsedViews)
+                .setCustomBigContentView(expandedViews)
+                .setShowWhen(false)
                 .setOngoing(true)
                 .setSilent(true)
                 .setOnlyAlertOnce(true)

@@ -41,9 +41,14 @@ object PrayerNotificationScheduler {
     const val EXTRA_ALARM_ID = "extra_alarm_id"
     const val EXTRA_SILENT = "extra_silent"
     const val EXTRA_SOUND = "extra_sound"
+    const val EXTRA_DND_ACTION = "extra_dnd_action"
+    const val DND_ACTION_START = "start"
+    const val DND_ACTION_END = "end"
 
     private const val ID_BASE_PRAYER = 4000
     private const val ID_BASE_PRAYER_BEFORE = 4050
+    private const val ID_BASE_DND_START = 4600
+    private const val ID_BASE_DND_END = 4650
     private const val ID_QIYAM = 4101
     private const val ID_SHURUQ = 4102
     private const val ID_DHUHA = 4103
@@ -145,14 +150,13 @@ object PrayerNotificationScheduler {
         PrayerName.entries.forEach { prayer ->
             alarmManager.cancel(createPendingIntent(context, ID_BASE_PRAYER + prayer.ordinal, "", "", false))
             alarmManager.cancel(createPendingIntent(context, ID_BASE_PRAYER_BEFORE + prayer.ordinal, "", "", false))
+            alarmManager.cancel(createDndPendingIntent(context, ID_BASE_DND_START + prayer.ordinal, DND_ACTION_START))
+            alarmManager.cancel(createDndPendingIntent(context, ID_BASE_DND_END + prayer.ordinal, DND_ACTION_END))
         }
         listOf(ID_QIYAM, ID_SHURUQ, ID_DHUHA, ID_JUMUAH, ID_SUHOOR, ID_IFTAR, ID_ARAFAH).forEach { id ->
             alarmManager.cancel(createPendingIntent(context, id, "", "", false))
         }
 
-        if (!settings.notificationsEnabled) return
-
-        val silent = false
         val now = ZonedDateTime.now(settings.selectedLocation.zone)
         val today = PrayerTimeCalculator.calculateSchedule(
             date = now.toLocalDate(),
@@ -172,6 +176,13 @@ object PrayerNotificationScheduler {
             minuteOffsets = settings.minuteOffsets,
             daylightSavingEnabled = settings.daylightSavingEnabled
         )
+
+        // Schedule Silent During Prayer (Do Not Disturb) independently of notification banner toggle
+        scheduleSilentDuringPrayer(context, alarmManager, settings, now, today, tomorrow)
+
+        if (!settings.notificationsEnabled) return
+
+        val silent = false
 
         val lang = settings.language
         val isAr = lang == com.sakinah.app.domain.model.AppLanguage.ARABIC
@@ -408,10 +419,127 @@ object PrayerNotificationScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    private fun scheduleSilentDuringPrayer(
+        context: Context,
+        alarmManager: AlarmManager,
+        settings: UserSettings,
+        now: ZonedDateTime,
+        today: PrayerSchedule,
+        tomorrow: PrayerSchedule
+    ) {
+        val prefs = settings.alarmPreferences
+        if (!prefs.silentDuringPrayerEnabled) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (!manager.isNotificationPolicyAccessGranted) return
+        val durationMins = prefs.silentDurationMinutes.coerceIn(5, 60).toLong()
+
+        val obligatory = listOf(
+            PrayerName.FAJR,
+            PrayerName.DHUHR,
+            PrayerName.ASR,
+            PrayerName.MAGHRIB,
+            PrayerName.ISHA
+        )
+        obligatory.forEach { prayer ->
+            if (!prefs.silentPrayers.contains(prayer)) return@forEach
+            val todayTime = today.timeOf(prayer)
+            val todayEnd = todayTime.plusMinutes(durationMins)
+            val (startTime, endTime) = if (todayEnd.isAfter(now)) {
+                todayTime to todayEnd
+            } else {
+                val tomTime = tomorrow.timeOf(prayer)
+                tomTime to tomTime.plusMinutes(durationMins)
+            }
+            if (startTime.isAfter(now)) {
+                scheduleExactDnd(
+                    alarmManager = alarmManager,
+                    pending = createDndPendingIntent(context, ID_BASE_DND_START + prayer.ordinal, DND_ACTION_START),
+                    triggerMillis = startTime.toInstant().toEpochMilli()
+                )
+            }
+            if (endTime.isAfter(now)) {
+                scheduleExactDnd(
+                    alarmManager = alarmManager,
+                    pending = createDndPendingIntent(context, ID_BASE_DND_END + prayer.ordinal, DND_ACTION_END),
+                    triggerMillis = endTime.toInstant().toEpochMilli()
+                )
+            }
+        }
+    }
+
+    private fun scheduleExactDnd(
+        alarmManager: AlarmManager,
+        pending: PendingIntent,
+        triggerMillis: Long
+    ) {
+        if (triggerMillis <= System.currentTimeMillis()) return
+        val canUseExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+        runCatching {
+            if (canUseExact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
+            }
+        }
+    }
+
+    private fun createDndPendingIntent(
+        context: Context,
+        alarmId: Int,
+        dndAction: String
+    ): PendingIntent {
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            putExtra(EXTRA_ALARM_ID, alarmId)
+            putExtra(EXTRA_DND_ACTION, dndAction)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            alarmId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
 }
 
 class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val dndAction = intent.getStringExtra(PrayerNotificationScheduler.EXTRA_DND_ACTION)
+        if (dndAction != null) {
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    if (manager != null && manager.isNotificationPolicyAccessGranted) {
+                        val dndPrefs = context.applicationContext.getSharedPreferences("sakinah_dnd_state", Context.MODE_PRIVATE)
+                        if (dndAction == PrayerNotificationScheduler.DND_ACTION_START) {
+                            if (!dndPrefs.getBoolean("managed", false)) {
+                                dndPrefs.edit()
+                                    .putInt("prev_filter", manager.currentInterruptionFilter)
+                                    .putBoolean("managed", true)
+                                    .apply()
+                            }
+                            manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                        } else if (dndAction == PrayerNotificationScheduler.DND_ACTION_END) {
+                            if (dndPrefs.getBoolean("managed", false)) {
+                                val prev = dndPrefs.getInt("prev_filter", NotificationManager.INTERRUPTION_FILTER_ALL)
+                                dndPrefs.edit().putBoolean("managed", false).apply()
+                                manager.setInterruptionFilter(prev)
+                            }
+                            val settings = SettingsRepository(context).settingsFlow.first()
+                            PrayerNotificationScheduler.scheduleForSettings(context, settings)
+                        }
+                    }
+                }
+                pendingResult.finish()
+            }
+            return
+        }
+
         val alarmId = intent.getIntExtra(PrayerNotificationScheduler.EXTRA_ALARM_ID, 4000)
         val title = intent.getStringExtra(PrayerNotificationScheduler.EXTRA_TITLE) ?: return
         val body = intent.getStringExtra(PrayerNotificationScheduler.EXTRA_BODY).orEmpty()

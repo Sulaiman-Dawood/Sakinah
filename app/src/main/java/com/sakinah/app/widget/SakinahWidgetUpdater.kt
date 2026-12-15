@@ -15,9 +15,12 @@ import com.sakinah.app.MainActivity
 import com.sakinah.app.R
 import com.sakinah.app.data.preferences.QuranPreferencesRepository
 import com.sakinah.app.data.preferences.SettingsRepository
+import com.sakinah.app.domain.model.ActiveIqamahInfo
 import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.domain.model.DuaRuqyahCatalog
+import com.sakinah.app.domain.model.IqamahDurations
 import com.sakinah.app.domain.model.PrayerName
+import com.sakinah.app.domain.model.PrayerSchedule
 import com.sakinah.app.domain.model.QuranProgressState
 import com.sakinah.app.domain.model.SkyCondition
 import com.sakinah.app.domain.model.SkyPhase
@@ -233,6 +236,31 @@ object SakinahWidgetUpdater {
         }
     }
 
+    fun resolveActiveIqamah(
+        now: ZonedDateTime,
+        schedule: PrayerSchedule,
+        durations: IqamahDurations,
+        enabled: Boolean = true
+    ): ActiveIqamahInfo? {
+        if (!enabled) return null
+        val obligatory = listOf(
+            PrayerName.FAJR to schedule.fajr,
+            PrayerName.DHUHR to schedule.dhuhr,
+            PrayerName.ASR to schedule.asr,
+            PrayerName.MAGHRIB to schedule.maghrib,
+            PrayerName.ISHA to schedule.isha
+        )
+        for ((prayer, adhanTime) in obligatory) {
+            val mins = durations.minutesFor(prayer)
+            if (mins <= 0) continue
+            val iqamahTime = adhanTime.plusMinutes(mins.toLong())
+            if (!now.isBefore(adhanTime) && now.isBefore(iqamahTime)) {
+                return ActiveIqamahInfo(prayer, adhanTime, iqamahTime, mins)
+            }
+        }
+        return null
+    }
+
     private fun localizedWidgetCity(settings: UserSettings): String {
         val raw = settings.selectedLocation.name
         return if (raw == "Set Location") {
@@ -256,6 +284,7 @@ object SakinahWidgetUpdater {
         val now = ZonedDateTime.now(settings.selectedLocation.zone)
         val schedule = calculateTodaySchedule(now, settings)
         val active = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
+        val iqamah = resolveActiveIqamah(now, schedule, settings.iqamahDurations, settings.iqamahTimerEnabled)
         val lang = settings.language
         val arNums = settings.useArabicNumerals
         val isAr = lang == AppLanguage.ARABIC
@@ -267,15 +296,25 @@ object SakinahWidgetUpdater {
             context = context,
             sizeDp = sizeDp,
             cityName = localizedWidgetCity(settings),
-            eyebrow = if (isAr) "الصلاة القادمة" else "Next Prayer",
-            prayerName = active.nextPrayerName.localizedName(lang),
-            prayerTime = SakinahLocalization.formatTime(active.nextPrayerTime, settings.use24HourFormat, lang, arNums),
+            eyebrow = if (iqamah != null) {
+                if (isAr) "متبقي على الإقامة" else "Until Iqamah"
+            } else {
+                if (isAr) "الصلاة القادمة" else "Next Prayer"
+            },
+            prayerName = (iqamah?.prayerName ?: active.nextPrayerName).localizedName(lang),
+            prayerTime = if (iqamah != null) {
+                val iqamahClock = SakinahLocalization.formatTime(iqamah.iqamahTime, settings.use24HourFormat, lang, arNums)
+                if (isAr) "الإقامة $iqamahClock" else "Iqamah $iqamahClock"
+            } else {
+                SakinahLocalization.formatTime(active.nextPrayerTime, settings.use24HourFormat, lang, arNums)
+            },
             hijriShort = hijriShort,
             isAr = isAr
         )
         views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
-        val remainingMs = Duration.between(now, active.nextPrayerTime).toMillis().coerceAtLeast(1_000L)
+        val targetTime = iqamah?.iqamahTime ?: active.nextPrayerTime
+        val remainingMs = Duration.between(now, targetTime).toMillis().coerceAtLeast(1_000L)
         val targetBase = SystemClock.elapsedRealtime() + remainingMs
         val activeChronoId = if (isAr) R.id.np_countdown_rtl else R.id.np_countdown_ltr
         val hiddenChronoId = if (isAr) R.id.np_countdown_ltr else R.id.np_countdown_rtl
@@ -302,6 +341,7 @@ object SakinahWidgetUpdater {
         val now = ZonedDateTime.now(settings.selectedLocation.zone)
         val schedule = calculateTodaySchedule(now, settings)
         val active = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
+        val iqamah = resolveActiveIqamah(now, schedule, settings.iqamahDurations, settings.iqamahTimerEnabled)
         val lang = settings.language
         val arNums = settings.useArabicNumerals
         val isAr = lang == AppLanguage.ARABIC
@@ -315,11 +355,18 @@ object SakinahWidgetUpdater {
             hijriFull = SakinahLocalization.formatHijriFull(hijri, lang, arNums),
             schedule = schedule,
             activePrayer = active,
-            settings = settings
+            settings = settings,
+            highlightedPrayer = iqamah?.prayerName ?: active.nextPrayerName
         )
         views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
-        val remainingMs = Duration.between(now, active.nextPrayerTime).toMillis().coerceAtLeast(1_000L)
+        val targetTime = iqamah?.iqamahTime ?: active.nextPrayerTime
+        val pillLabel = if (iqamah != null) {
+            if (isAr) "الإقامة" else "Iqamah"
+        } else {
+            active.nextPrayerName.localizedName(lang)
+        }
+        val remainingMs = Duration.between(now, targetTime).toMillis().coerceAtLeast(1_000L)
         val targetBase = SystemClock.elapsedRealtime() + remainingMs
         val activePillId = if (isAr) R.id.ps_pill_rtl else R.id.ps_pill_ltr
         val hiddenPillId = if (isAr) R.id.ps_pill_ltr else R.id.ps_pill_rtl
@@ -327,7 +374,7 @@ object SakinahWidgetUpdater {
         val activeChronoId = if (isAr) R.id.ps_countdown_rtl else R.id.ps_countdown_ltr
         views.setViewVisibility(activePillId, View.VISIBLE)
         views.setViewVisibility(hiddenPillId, View.GONE)
-        views.setTextViewText(activeLblId, active.nextPrayerName.localizedName(lang))
+        views.setTextViewText(activeLblId, pillLabel)
         views.setChronometerCountDown(activeChronoId, true)
         views.setChronometer(activeChronoId, targetBase, null, true)
 
@@ -349,6 +396,7 @@ object SakinahWidgetUpdater {
         val now = ZonedDateTime.now(settings.selectedLocation.zone)
         val schedule = calculateTodaySchedule(now, settings)
         val active = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
+        val iqamah = resolveActiveIqamah(now, schedule, settings.iqamahDurations, settings.iqamahTimerEnabled)
         val lang = settings.language
         val arNums = settings.useArabicNumerals
         val isAr = lang == AppLanguage.ARABIC
@@ -363,11 +411,18 @@ object SakinahWidgetUpdater {
             now = now,
             schedule = schedule,
             activePrayer = active,
-            settings = settings
+            settings = settings,
+            highlightedPrayer = iqamah?.prayerName ?: active.nextPrayerName
         )
         views.setImageViewBitmap(R.id.widget_canvas_image, bmp)
 
-        val remainingMs = Duration.between(now, active.nextPrayerTime).toMillis().coerceAtLeast(1_000L)
+        val targetTime = iqamah?.iqamahTime ?: active.nextPrayerTime
+        val pillLabel = if (iqamah != null) {
+            if (isAr) "الإقامة" else "Iqamah"
+        } else {
+            active.nextPrayerName.localizedName(lang)
+        }
+        val remainingMs = Duration.between(now, targetTime).toMillis().coerceAtLeast(1_000L)
         val targetBase = SystemClock.elapsedRealtime() + remainingMs
         val activePillId = if (isAr) R.id.ap_pill_rtl else R.id.ap_pill_ltr
         val hiddenPillId = if (isAr) R.id.ap_pill_ltr else R.id.ap_pill_rtl
@@ -375,7 +430,7 @@ object SakinahWidgetUpdater {
         val activeChronoId = if (isAr) R.id.ap_countdown_rtl else R.id.ap_countdown_ltr
         views.setViewVisibility(activePillId, View.VISIBLE)
         views.setViewVisibility(hiddenPillId, View.GONE)
-        views.setTextViewText(activeLblId, active.nextPrayerName.localizedName(lang))
+        views.setTextViewText(activeLblId, pillLabel)
         views.setChronometerCountDown(activeChronoId, true)
         views.setChronometer(activeChronoId, targetBase, null, true)
 
@@ -482,16 +537,18 @@ object SakinahWidgetUpdater {
         val now = ZonedDateTime.now(settings.selectedLocation.zone)
         val schedule = calculateTodaySchedule(now, settings)
         val active = PrayerTimeCalculator.calculateActivePrayer(now, schedule)
+        val iqamah = resolveActiveIqamah(now, schedule, settings.iqamahDurations, settings.iqamahTimerEnabled)
 
         val nextPrayerTrigger = active.nextPrayerTime.plusSeconds(2).toInstant().toEpochMilli()
+        val iqamahEndTrigger = iqamah?.iqamahTime?.plusSeconds(2)?.toInstant()?.toEpochMilli() ?: Long.MAX_VALUE
         val nextMidnightTrigger = now.toLocalDate().plusDays(1)
             .atStartOfDay(settings.selectedLocation.zone)
             .plusSeconds(5)
             .toInstant()
             .toEpochMilli()
 
-        val triggerAt = minOf(nextPrayerTrigger, nextMidnightTrigger)
-            .coerceAtLeast(System.currentTimeMillis() + 30_000L)
+        val triggerAt = minOf(nextPrayerTrigger, iqamahEndTrigger, nextMidnightTrigger)
+            .coerceAtLeast(System.currentTimeMillis() + 5_000L)
 
         val pi = PendingIntent.getBroadcast(
             context,

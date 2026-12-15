@@ -17,6 +17,7 @@ import com.sakinah.app.domain.model.MushafTheme
 import com.sakinah.app.domain.model.QuranBookmark
 import com.sakinah.app.domain.model.QuranProgressState
 import com.sakinah.app.domain.model.QuranReciterCatalog
+import com.sakinah.app.domain.model.TafsirBook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -43,6 +44,7 @@ class QuranPreferencesRepository(private val context: Context) {
         val HAPTIC_PAGE_TURN = booleanPreferencesKey("mushaf_haptic_page_turn")
         val MUSHAF_THEME = stringPreferencesKey("mushaf_theme")
         val SELECTED_RECITER_ID = stringPreferencesKey("selected_reciter_id")
+        val SELECTED_TAFSIR_BOOK = stringPreferencesKey("selected_tafsir_book")
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         val BOOKMARKS_JSON = stringPreferencesKey("bookmarks_json")
         val KHATMAH_ACTIVE = booleanPreferencesKey("khatmah_active")
@@ -86,6 +88,9 @@ class QuranPreferencesRepository(private val context: Context) {
             hapticPageTurn = prefs[Keys.HAPTIC_PAGE_TURN] ?: false,
             mushafTheme = prefs[Keys.MUSHAF_THEME]?.let { runCatching { MushafTheme.valueOf(it) }.getOrNull() } ?: MushafTheme.DARK,
             selectedReciterId = prefs[Keys.SELECTED_RECITER_ID] ?: QuranReciterCatalog.DEFAULT_ID,
+            selectedTafsirBook = prefs[Keys.SELECTED_TAFSIR_BOOK]
+                ?.let { runCatching { TafsirBook.valueOf(it) }.getOrNull() }
+                ?: TafsirBook.MUYASSAR,
             playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.75f, 1.5f),
             bookmarks = prefs[Keys.BOOKMARKS_JSON]?.let(::decodeBookmarks).orEmpty(),
             khatmahActive = prefs[Keys.KHATMAH_ACTIVE] ?: false,
@@ -164,6 +169,10 @@ class QuranPreferencesRepository(private val context: Context) {
 
     suspend fun setSelectedReciter(reciterId: String) {
         context.sakinahQuranDataStore.edit { it[Keys.SELECTED_RECITER_ID] = reciterId }
+    }
+
+    suspend fun setSelectedTafsirBook(book: TafsirBook) {
+        context.sakinahQuranDataStore.edit { it[Keys.SELECTED_TAFSIR_BOOK] = book.name }
     }
 
     suspend fun setPlaybackSpeed(speed: Float) {

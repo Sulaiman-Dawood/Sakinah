@@ -234,7 +234,8 @@ internal object SakinahWidgetCanvasRenderer {
         hijriFull: String,
         schedule: PrayerSchedule,
         activePrayer: ActivePrayerInfo,
-        settings: UserSettings
+        settings: UserSettings,
+        highlightedPrayer: PrayerName = activePrayer.nextPrayerName
     ): Bitmap {
         val (bitmap, s) = createBitmapAndScale(context, sizeDp)
         val canvas = Canvas(bitmap)
@@ -324,7 +325,7 @@ internal object SakinahWidgetCanvasRenderer {
         orderedSlots.forEachIndexed { index, (prayer, time) ->
             val colLeft = padX + index * (colWidth + colGap)
             val colCenterX = colLeft + colWidth * 0.5f
-            val isNext = activePrayer.nextPrayerName == prayer
+            val isNext = highlightedPrayer == prayer
 
             if (isNext) {
                 val rect = RectF(colLeft, pillTop, colLeft + colWidth, pillBottom)
@@ -360,7 +361,8 @@ internal object SakinahWidgetCanvasRenderer {
         now: ZonedDateTime,
         schedule: PrayerSchedule,
         activePrayer: ActivePrayerInfo,
-        settings: UserSettings
+        settings: UserSettings,
+        highlightedPrayer: PrayerName = activePrayer.nextPrayerName
     ): Bitmap {
         val (bitmap, s) = createBitmapAndScale(context, sizeDp)
         val canvas = Canvas(bitmap)
@@ -441,7 +443,7 @@ internal object SakinahWidgetCanvasRenderer {
         primarySlots.forEachIndexed { idx, (prayer, time) ->
             val rTop = bodyTop + idx * rowH
             val rCenterY = rTop + rowH * 0.5f
-            val isNext = activePrayer.nextPrayerName == prayer
+            val isNext = highlightedPrayer == prayer
             val isPassed = !isNext && !time.isAfter(now)
 
             if (isNext) {

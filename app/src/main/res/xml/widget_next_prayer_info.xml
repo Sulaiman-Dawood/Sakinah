@@ -7,7 +7,7 @@
     android:minResizeHeight="115dp"
     android:minResizeWidth="115dp"
     android:minWidth="130dp"
-    android:previewLayout="@layout/widget_next_prayer"
+    android:previewLayout="@layout/widget_preview_next_prayer"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="2"

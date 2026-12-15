@@ -1,15 +1,11 @@
 package com.sakinah.app.ui.components
 
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,82 +16,87 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.annotation.DrawableRes
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sakinah.app.BuildConfig
+import com.sakinah.app.data.preferences.QuranPreferencesRepository
 import com.sakinah.app.domain.model.AlarmPreferences
 import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.domain.model.AsrMethod
 import com.sakinah.app.domain.model.CalculationMethod
 import com.sakinah.app.domain.model.HighLatitudeRule
+import com.sakinah.app.domain.model.MushafControlsMode
+import com.sakinah.app.domain.model.MushafFontScale
+import com.sakinah.app.domain.model.MushafNavMode
+import com.sakinah.app.domain.model.MushafTheme
 import com.sakinah.app.domain.model.PrayerName
 import com.sakinah.app.domain.model.PrayerSchedule
+import com.sakinah.app.domain.model.QuranProgressState
+import com.sakinah.app.domain.model.QuranReciterCatalog
+import com.sakinah.app.domain.model.TafsirBook
+import com.sakinah.app.domain.model.TimeFormatPreference
 import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.domain.prayer.HijriDateFormatter
 import com.sakinah.app.ui.theme.AlarmLocalization
 import com.sakinah.app.ui.theme.DimensionTokens
-import com.sakinah.app.BuildConfig
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.QuranLocalization
 import com.sakinah.app.ui.theme.SakinahLocalization
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 private enum class SettingsSubPage {
     NONE,
-    ADJUSTMENT,
-    ADVANCED_ADJUSTMENT,
-    LANGUAGE,
+    LOCATION,
+    PRAYER_TIMES,
+    ADVANCED_PRAYER,
     NOTIFICATIONS,
+    QURAN_SETTINGS,
     OFFLINE_ASSETS,
+    LANGUAGE_DISPLAY,
     ABOUT,
     PRIVACY_POLICY,
     SOURCES_LICENSES
 }
 
 /**
- * Pure achromatic Settings experience organized into clear sections:
- * Prayer & Location, Language, Display & Calendar, and About Sakinah
- * (About, Privacy Policy, Sources & Licenses).
+ * Unified, pure-achromatic Settings experience built entirely on [SettingsDesignSystem]:
+ * - Prayer & Location (Location, Prayer Times, Notifications & Silent Mode)
+ * - Quran & Offline (Quran Settings, Offline Assets)
+ * - Preferences (Language, Time Format & Calendar)
+ * - About & Legal (About, Check for Updates, Privacy Policy, Sources & Licenses)
  */
 @Composable
 fun SettingsPage(
     settings: UserSettings,
     schedule: PrayerSchedule,
     hijriDate: HijriDateFormatter.HijriDateInfo,
-    todayDate: java.time.LocalDate,
+    todayDate: LocalDate,
     isRaining: Boolean,
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleArabicNumerals: (Boolean) -> Unit,
     onToggle24Hour: (Boolean) -> Unit,
+    onSelectTimeFormat: (TimeFormatPreference) -> Unit = {},
     onToggleHijriDate: (Boolean) -> Unit,
     onSetHijriOffset: (Int) -> Unit,
     onToggleTomorrowPrayers: (Boolean) -> Unit,
@@ -114,6 +115,8 @@ fun SettingsPage(
     onSelectHighLatRule: (HighLatitudeRule) -> Unit,
     onToggleDaylightSaving: (Boolean) -> Unit,
     onSetMinuteOffset: (PrayerName, Int) -> Unit,
+    onToggleIqamahTimer: (Boolean) -> Unit = {},
+    onUpdateIqamahDuration: (PrayerName, Int) -> Unit = { _, _ -> },
     onResetAdjustmentDefaults: () -> Unit,
     isCheckingForUpdates: Boolean = false,
     onCheckForUpdates: () -> Unit = {},
@@ -123,6 +126,10 @@ fun SettingsPage(
     openNotificationsTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val quranRepo = remember(context) { QuranPreferencesRepository(context.applicationContext) }
+    val quranProgress by quranRepo.progressFlow.collectAsStateWithLifecycle(initialValue = QuranProgressState())
+
     var activeSubPage by remember { mutableStateOf(SettingsSubPage.NONE) }
 
     LaunchedEffect(resetToRootTrigger) {
@@ -133,7 +140,7 @@ fun SettingsPage(
 
     LaunchedEffect(scrollToLocationTrigger) {
         if (scrollToLocationTrigger > 0) {
-            activeSubPage = SettingsSubPage.NONE
+            activeSubPage = SettingsSubPage.LOCATION
         }
     }
 
@@ -144,148 +151,168 @@ fun SettingsPage(
     }
 
     BackHandler(enabled = isActive && activeSubPage != SettingsSubPage.NONE) {
-        activeSubPage = if (activeSubPage == SettingsSubPage.ADVANCED_ADJUSTMENT) {
-            SettingsSubPage.ADJUSTMENT
-        } else {
-            SettingsSubPage.NONE
+        activeSubPage = when (activeSubPage) {
+            SettingsSubPage.ADVANCED_PRAYER -> SettingsSubPage.PRAYER_TIMES
+            else -> SettingsSubPage.NONE
         }
     }
 
-    Crossfade(
-        targetState = activeSubPage,
-        label = "settings_subpage_crossfade",
-        modifier = modifier.fillMaxSize()
-    ) { subPage ->
-        when (subPage) {
-            SettingsSubPage.ADJUSTMENT -> {
-                PrayerTimeAdjustmentSubPage(
-                    settings = settings,
-                    isRaining = isRaining,
-                    onBack = { activeSubPage = SettingsSubPage.NONE },
-                    onOpenAdvanced = { activeSubPage = SettingsSubPage.ADVANCED_ADJUSTMENT },
-                    onToggleAutoCalcMethod = onToggleAutoCalcMethod,
-                    onSelectCalculationMethod = onSelectCalculationMethod,
-                    onSelectAsrMethod = onSelectAsrMethod,
-                    onToggle24Hour = onToggle24Hour,
-                    onToggleTomorrowPrayers = onToggleTomorrowPrayers,
-                    onToggleSupererogatory = onToggleSupererogatory,
-                    onSetHijriOffset = onSetHijriOffset,
-                    onResetDefaults = onResetAdjustmentDefaults
-                )
-            }
+    when (activeSubPage) {
+        SettingsSubPage.LOCATION -> {
+            LocationSettingsSubPage(
+                settings = settings,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.NONE },
+                onToggleAutoLocation = onToggleAutoLocation,
+                onOpenCities = onOpenCities
+            )
+        }
 
-            SettingsSubPage.ADVANCED_ADJUSTMENT -> {
-                AdvancedPrayerAdjustmentSubPage(
-                    settings = settings,
-                    isRaining = isRaining,
-                    onBack = { activeSubPage = SettingsSubPage.ADJUSTMENT },
-                    onToggleIsnaComparison = onToggleIsnaComparison,
-                    onSelectHighLatRule = onSelectHighLatRule,
-                    onToggleDaylightSaving = onToggleDaylightSaving,
-                    onSetMinuteOffset = onSetMinuteOffset,
-                    onResetDefaults = onResetAdjustmentDefaults
-                )
-            }
+        SettingsSubPage.PRAYER_TIMES -> {
+            PrayerTimesSettingsSubPage(
+                settings = settings,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.NONE },
+                onOpenAdvanced = { activeSubPage = SettingsSubPage.ADVANCED_PRAYER },
+                onToggleAutoCalcMethod = onToggleAutoCalcMethod,
+                onSelectCalculationMethod = onSelectCalculationMethod,
+                onSelectAsrMethod = onSelectAsrMethod,
+                onToggleSupererogatory = onToggleSupererogatory,
+                onToggleIqamahTimer = onToggleIqamahTimer,
+                onUpdateIqamahDuration = onUpdateIqamahDuration,
+                onResetDefaults = onResetAdjustmentDefaults
+            )
+        }
 
-            SettingsSubPage.LANGUAGE -> {
-                LanguageSettingsSubPage(
-                    settings = settings,
-                    isRaining = isRaining,
-                    onBack = { activeSubPage = SettingsSubPage.NONE },
-                    onSelectLanguage = onSelectLanguage,
-                    onToggleArabicNumerals = onToggleArabicNumerals
-                )
-            }
+        SettingsSubPage.ADVANCED_PRAYER -> {
+            AdvancedPrayerSubPage(
+                settings = settings,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.PRAYER_TIMES },
+                onToggleIsnaComparison = onToggleIsnaComparison,
+                onSelectHighLatRule = onSelectHighLatRule,
+                onToggleDaylightSaving = onToggleDaylightSaving,
+                onSetMinuteOffset = onSetMinuteOffset,
+                onResetDefaults = onResetAdjustmentDefaults
+            )
+        }
 
-            SettingsSubPage.NOTIFICATIONS -> {
-                AlarmsPage(
-                    settings = settings,
-                    schedule = schedule,
-                    isRaining = isRaining,
-                    onToggleMasterNotifications = onToggleMasterNotifications,
-                    onUpdateAlarmPreferences = onUpdateAlarmPreferences,
-                    onTogglePersistentNotification = onTogglePersistentNotification,
-                    onRequestNotificationPermission = onRequestNotificationPermission,
-                    permissionRefreshTrigger = permissionRefreshTrigger,
-                    openKhatmahSheetTrigger = openNotificationsTrigger,
-                    onBack = { activeSubPage = SettingsSubPage.NONE }
-                )
-            }
+        SettingsSubPage.NOTIFICATIONS -> {
+            AlarmsPage(
+                settings = settings,
+                schedule = schedule,
+                isRaining = isRaining,
+                onToggleMasterNotifications = onToggleMasterNotifications,
+                onUpdateAlarmPreferences = onUpdateAlarmPreferences,
+                onTogglePersistentNotification = onTogglePersistentNotification,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                permissionRefreshTrigger = permissionRefreshTrigger,
+                openKhatmahSheetTrigger = openNotificationsTrigger,
+                onBack = { activeSubPage = SettingsSubPage.NONE }
+            )
+        }
 
-            SettingsSubPage.OFFLINE_ASSETS -> {
-                OfflineAssetsSubPage(
-                    settings = settings,
-                    isRaining = isRaining,
-                    onBack = { activeSubPage = SettingsSubPage.NONE }
-                )
-            }
+        SettingsSubPage.QURAN_SETTINGS -> {
+            QuranSettingsSubPage(
+                settings = settings,
+                quranProgress = quranProgress,
+                quranRepo = quranRepo,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.NONE }
+            )
+        }
 
-            SettingsSubPage.ABOUT -> {
-                SettingsAboutSubPage(
-                    language = settings.language,
-                    isRaining = isRaining,
-                    onBack = { activeSubPage = SettingsSubPage.NONE }
-                )
-            }
+        SettingsSubPage.OFFLINE_ASSETS -> {
+            OfflineAssetsSubPage(
+                settings = settings,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.NONE }
+            )
+        }
 
-            SettingsSubPage.PRIVACY_POLICY -> {
-                SettingsPrivacySubPage(
-                    language = settings.language,
-                    isRaining = isRaining,
-                    onBack = { activeSubPage = SettingsSubPage.NONE }
-                )
-            }
+        SettingsSubPage.LANGUAGE_DISPLAY -> {
+            LanguageDisplaySubPage(
+                settings = settings,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.NONE },
+                onSelectLanguage = onSelectLanguage,
+                onToggleArabicNumerals = onToggleArabicNumerals,
+                onSelectTimeFormat = onSelectTimeFormat,
+                onToggleHijriDate = onToggleHijriDate,
+                onSetHijriOffset = onSetHijriOffset
+            )
+        }
 
-            SettingsSubPage.SOURCES_LICENSES -> {
-                SettingsSourcesSubPage(
-                    language = settings.language,
-                    isRaining = isRaining,
-                    onBack = { activeSubPage = SettingsSubPage.NONE }
-                )
-            }
+        SettingsSubPage.ABOUT -> {
+            SettingsAboutSubPage(
+                language = settings.language,
+                useArabicNumerals = settings.useArabicNumerals,
+                isRaining = isRaining,
+                isCheckingForUpdates = isCheckingForUpdates,
+                onCheckForUpdates = onCheckForUpdates,
+                onBack = { activeSubPage = SettingsSubPage.NONE }
+            )
+        }
 
-            SettingsSubPage.NONE -> {
-                SettingsOverviewPage(
-                    settings = settings,
-                    hijriDate = hijriDate,
-                    todayDate = todayDate,
-                    isRaining = isRaining,
-                    scrollToLocationTrigger = scrollToLocationTrigger,
-                    onToggleAutoLocation = onToggleAutoLocation,
-                    onOpenCities = onOpenCities,
-                    onOpenAdjustmentPage = { activeSubPage = SettingsSubPage.ADJUSTMENT },
-                    onOpenLanguagePage = { activeSubPage = SettingsSubPage.LANGUAGE },
-                    onOpenNotificationsPage = { activeSubPage = SettingsSubPage.NOTIFICATIONS },
-                    onOpenOfflineAssetsPage = { activeSubPage = SettingsSubPage.OFFLINE_ASSETS },
-                    onOpenAboutPage = { activeSubPage = SettingsSubPage.ABOUT },
-                    onOpenPrivacyPage = { activeSubPage = SettingsSubPage.PRIVACY_POLICY },
-                    onOpenSourcesPage = { activeSubPage = SettingsSubPage.SOURCES_LICENSES },
-                    isCheckingForUpdates = isCheckingForUpdates,
-                    onCheckForUpdates = onCheckForUpdates
-                )
-            }
+        SettingsSubPage.PRIVACY_POLICY -> {
+            SettingsPrivacySubPage(
+                language = settings.language,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.NONE }
+            )
+        }
+
+        SettingsSubPage.SOURCES_LICENSES -> {
+            SettingsSourcesSubPage(
+                language = settings.language,
+                isRaining = isRaining,
+                onBack = { activeSubPage = SettingsSubPage.NONE }
+            )
+        }
+
+        SettingsSubPage.NONE -> {
+            SettingsOverviewPage(
+                settings = settings,
+                quranProgress = quranProgress,
+                isRaining = isRaining,
+                isCheckingForUpdates = isCheckingForUpdates,
+                onOpenLocation = { activeSubPage = SettingsSubPage.LOCATION },
+                onOpenPrayerTimes = { activeSubPage = SettingsSubPage.PRAYER_TIMES },
+                onOpenNotifications = { activeSubPage = SettingsSubPage.NOTIFICATIONS },
+                onOpenQuranSettings = { activeSubPage = SettingsSubPage.QURAN_SETTINGS },
+                onOpenOfflineAssets = { activeSubPage = SettingsSubPage.OFFLINE_ASSETS },
+                onOpenLanguageDisplay = { activeSubPage = SettingsSubPage.LANGUAGE_DISPLAY },
+                onOpenAbout = { activeSubPage = SettingsSubPage.ABOUT },
+                onCheckForUpdates = onCheckForUpdates,
+                onOpenPrivacy = { activeSubPage = SettingsSubPage.PRIVACY_POLICY },
+                onOpenSources = { activeSubPage = SettingsSubPage.SOURCES_LICENSES },
+                modifier = modifier
+            )
         }
     }
 }
 
+// =================================================================================================
+// ROOT OVERVIEW PAGE
+// =================================================================================================
+
 @Composable
 private fun SettingsOverviewPage(
     settings: UserSettings,
-    hijriDate: HijriDateFormatter.HijriDateInfo,
-    todayDate: java.time.LocalDate,
+    quranProgress: QuranProgressState,
     isRaining: Boolean,
-    scrollToLocationTrigger: Int,
-    onToggleAutoLocation: (Boolean) -> Unit,
-    onOpenCities: () -> Unit,
-    onOpenAdjustmentPage: () -> Unit,
-    onOpenLanguagePage: () -> Unit,
-    onOpenNotificationsPage: () -> Unit,
-    onOpenOfflineAssetsPage: () -> Unit,
-    onOpenAboutPage: () -> Unit,
-    onOpenPrivacyPage: () -> Unit,
-    onOpenSourcesPage: () -> Unit,
     isCheckingForUpdates: Boolean,
-    onCheckForUpdates: () -> Unit
+    onOpenLocation: () -> Unit,
+    onOpenPrayerTimes: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenQuranSettings: () -> Unit,
+    onOpenOfflineAssets: () -> Unit,
+    onOpenLanguageDisplay: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenSources: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val lang = settings.language
     val isAr = lang == AppLanguage.ARABIC
@@ -295,22 +322,43 @@ private fun SettingsOverviewPage(
     fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
 
     val listState = rememberLazyListState()
-
-    LaunchedEffect(scrollToLocationTrigger) {
-        if (scrollToLocationTrigger > 0) {
-            listState.animateScrollToItem(1)
-        }
+    val locationLabel = SakinahLocalization.formatPreciseLocation(
+        name = settings.selectedLocation.name,
+        country = settings.selectedLocation.country,
+        language = lang
+    )
+    val locationModeTag = if (settings.autoLocationEnabled) {
+        if (isAr) "تلقائي" else "Auto"
+    } else {
+        if (isAr) "يدوي" else "Manual"
+    }
+    val selectedReciter = remember(quranProgress.selectedReciterId) {
+        QuranReciterCatalog.byId(quranProgress.selectedReciterId)
+    }
+    val reciterDisplay = if (isAr) selectedReciter.arabicName else selectedReciter.englishName
+    val notificationsSummary = when {
+        !settings.notificationsEnabled && !settings.alarmPreferences.silentDuringPrayerEnabled ->
+            if (isAr) "متوقفة مؤقتاً" else "Paused"
+        settings.alarmPreferences.silentDuringPrayerEnabled ->
+            if (isAr) "الأذان، التذكيرات والصامت أثناء الصلاة" else "Adhan, reminders & silent mode"
+        else ->
+            if (isAr) "الأذان، الإشعار الدائم والتذكيرات" else "Adhan, live bar & reminders"
+    }
+    val langDisplaySummary = buildString {
+        append(lang.displayName)
+        append(" · ")
+        append(dig(settings.timeFormatPreference.localizedLabel(lang)))
     }
 
     LazyColumn(
         state = listState,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
         contentPadding = PaddingValues(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        item(key = "settings_header") {
+        item(key = "settings_root_header") {
             Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(
                     text = strings.appName,
@@ -324,7 +372,7 @@ private fun SettingsOverviewPage(
                     text = strings.settingsTitle,
                     color = DimensionTokens.SnowWhite,
                     fontFamily = InterDisplayFontFamily,
-                    fontSize = 44.sp,
+                    fontSize = 42.sp,
                     lineHeight = 46.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.sp
@@ -333,385 +381,185 @@ private fun SettingsOverviewPage(
         }
 
         // 1. PRAYER & LOCATION
-        item(key = "settings_prayer_location") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingsSectionLabel(if (isAr) "الصلاة والموقع" else "Prayer & Location")
-
-                SakinahGlassCard(isRaining = isRaining) {
-                    SettingsToggleItem(
-                        title = strings.autoGeolocationTitle,
-                        checked = settings.autoLocationEnabled,
-                        onCheckedChange = onToggleAutoLocation
-                    )
-
-                    AnimatedVisibility(visible = !settings.autoLocationEnabled) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                            SettingsNavRow(
-                                iconRes = SakinahIcons.MapPin,
-                                title = strings.manualGeolocationLink,
-                                subtitle = SakinahLocalization.formatPreciseLocation(
-                                    name = settings.selectedLocation.name,
-                                    country = settings.selectedLocation.country,
-                                    language = lang
-                                ),
-                                onClick = onOpenCities
-                            )
-                        }
-                    }
-                }
-
-                SakinahGlassCard(isRaining = isRaining) {
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.Clock,
-                        title = strings.prayerAdjustmentsTitle,
-                        subtitle = settings.calculationMethod.localizedName(lang),
-                        onClick = onOpenAdjustmentPage
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.Bell,
-                        title = alarmStrings.notificationsTitle,
-                        subtitle = if (isAr) "الأذان والتنبيهات" else "Adhan & reminders",
-                        onClick = onOpenNotificationsPage
-                    )
-                }
-            }
-        }
-
-        // 2. LANGUAGE
-        item(key = "settings_language") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingsSectionLabel(strings.languageTitle)
-
-                SakinahGlassCard(isRaining = isRaining) {
-                    val langSubtitle = if (lang == AppLanguage.ARABIC && settings.useArabicNumerals) {
-                        "${lang.displayName} · ${strings.arabicNumeralsTitle}"
-                    } else {
-                        lang.displayName
-                    }
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.Languages,
-                        title = strings.languageTitle,
-                        subtitle = langSubtitle,
-                        onClick = onOpenLanguagePage
-                    )
-                }
-            }
-        }
-
-        // 3. STORAGE & OFFLINE ASSETS
-        item(key = "settings_offline_assets") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingsSectionLabel(if (isAr) "التخزين والموارد" else "Storage & Offline")
-
-                SakinahGlassCard(isRaining = isRaining) {
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.Download,
-                        title = if (isAr) "تنزيل الموارد" else "Offline Assets",
-                        subtitle = if (isAr) "خطوط المصحف والتفسير والقرّاء" else "Mushaf fonts, Tafsir & reciters",
-                        onClick = onOpenOfflineAssetsPage
-                    )
-                }
-            }
-        }
-
-        // 3. ABOUT SAKINAH (About, Check for Updates, Privacy Policy, Sources & Licenses)
-        item(key = "settings_about") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingsSectionLabel(if (isAr) "حول سكينة" else "About Sakinah")
-
-                SakinahGlassCard(isRaining = isRaining) {
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.Info,
-                        title = if (isAr) "حول التطبيق" else "About",
-                        subtitle = if (isAr) {
-                            "الإصدار ${dig(BuildConfig.VERSION_NAME)} · مفتوح المصدر"
-                        } else {
-                            "Version ${BuildConfig.VERSION_NAME} · Open source"
-                        },
-                        onClick = onOpenAboutPage
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.Download,
-                        title = if (isAr) "التحقق من التحديثات" else "Check for Updates",
-                        subtitle = if (isCheckingForUpdates) {
-                            if (isAr) "جارٍ التحقق…" else "Checking…"
-                        } else {
-                            if (isAr) "تحديث تلقائي عبر GitHub" else "Automatic updates via GitHub"
-                        },
-                        onClick = onCheckForUpdates
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.ShieldCheck,
-                        title = if (isAr) "سياسة الخصوصية" else "Privacy Policy",
-                        subtitle = if (isAr) "بدون إعلانات · بدون تتبع · تخزين محلي" else "No ads · No tracking · Local storage",
-                        onClick = onOpenPrivacyPage
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                    SettingsNavRow(
-                        iconRes = SakinahIcons.Scale,
-                        title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
-                        subtitle = if (isAr) "القرآن والحديث والخرائط والأيقونات والخطوط" else "Quran, Hadith, maps, icons & fonts",
-                        onClick = onOpenSourcesPage
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsSectionLabel(text: String) {
-    Text(
-        text = text,
-        color = DimensionTokens.Ash,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.sp,
-        modifier = Modifier.padding(horizontal = 6.dp)
-    )
-}
-
-@Composable
-private fun SettingsNavRow(
-    @DrawableRes iconRes: Int,
-    title: String,
-    subtitle: String = "",
-    onClick: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp)
-    ) {
-        val badgeShape = RoundedCornerShape(10.dp)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(34.dp)
-                .clip(badgeShape)
-                .background(Color.White.copy(alpha = 0.07f))
-                .border(0.75.dp, DimensionTokens.HairlineDivider, badgeShape)
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = DimensionTokens.SnowWhite,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = DimensionTokens.SnowWhite,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp
-            )
-            if (subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = DimensionTokens.Ash,
-                    fontSize = 12.sp
+        item(key = "sec_prayer_location") {
+            SettingsGroupCard(
+                title = if (isAr) "الصلاة والموقع" else "Prayer & Location",
+                isRaining = isRaining
+            ) {
+                SettingsNavItem(
+                    iconRes = SakinahIcons.MapPin,
+                    title = if (isAr) "الموقع الجغرافي" else "Location",
+                    subtitle = locationLabel,
+                    badgeText = locationModeTag,
+                    onClick = onOpenLocation
+                )
+                SettingsRowDivider()
+                SettingsNavItem(
+                    iconRes = SakinahIcons.Clock,
+                    title = if (isAr) "مواقيت الصلاة" else "Prayer Times",
+                    subtitle = settings.calculationMethod.localizedName(lang),
+                    onClick = onOpenPrayerTimes
+                )
+                SettingsRowDivider()
+                SettingsNavItem(
+                    iconRes = SakinahIcons.Bell,
+                    title = alarmStrings.notificationsTitle,
+                    subtitle = notificationsSummary,
+                    onClick = onOpenNotifications
                 )
             }
         }
-        Spacer(modifier = Modifier.width(8.dp))
-        Icon(
-            painter = painterResource(id = SakinahIcons.CaretRight),
-            contentDescription = null,
-            tint = DimensionTokens.Ash,
-            modifier = Modifier.size(18.dp)
-        )
-    }
-}
 
-@Composable
-private fun MinimalBackChevronButton(
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(DimensionTokens.RadiusPill)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(36.dp)
-            .clip(shape)
-            .background(DimensionTokens.Graphite.copy(alpha = 0.52f))
-            .border(1.dp, DimensionTokens.HairlineBorder, shape)
-            .clickable(onClick = onClick)
-    ) {
-        Icon(
-            painter = painterResource(id = SakinahIcons.CaretLeft),
-            contentDescription = null,
-            tint = DimensionTokens.SnowWhite,
-            modifier = Modifier.size(22.dp)
-        )
-    }
-}
+        // 2. QURAN & OFFLINE
+        item(key = "sec_quran_offline") {
+            SettingsGroupCard(
+                title = if (isAr) "القرآن والموارد" else "Quran & Offline",
+                isRaining = isRaining
+            ) {
+                SettingsNavItem(
+                    iconRes = SakinahIcons.BookOpenText,
+                    title = if (isAr) "إعدادات القرآن" else "Quran Settings",
+                    subtitle = reciterDisplay,
+                    onClick = onOpenQuranSettings
+                )
+                SettingsRowDivider()
+                SettingsNavItem(
+                    iconRes = SakinahIcons.Download,
+                    title = if (isAr) "تنزيل الموارد" else "Offline Assets",
+                    subtitle = if (isAr) "خطوط المصحف والتفسير والقرّاء" else "Mushaf fonts, Tafsir & reciters",
+                    onClick = onOpenOfflineAssets
+                )
+            }
+        }
 
-@Composable
-private fun MonochromeRadioIndicator(
-    selected: Boolean
-) {
-    val circleShape = RoundedCornerShape(DimensionTokens.RadiusPill)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(18.dp)
-            .clip(circleShape)
-            .border(
-                width = if (selected) 1.6.dp else 1.2.dp,
-                color = if (selected) DimensionTokens.SnowWhite else DimensionTokens.HairlineBorder,
-                shape = circleShape
-            )
-    ) {
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(circleShape)
-                    .background(DimensionTokens.SnowWhite)
-            )
+        // 3. PREFERENCES
+        item(key = "sec_preferences") {
+            SettingsGroupCard(
+                title = if (isAr) "التفضيلات" else "Preferences",
+                isRaining = isRaining
+            ) {
+                SettingsNavItem(
+                    iconRes = SakinahIcons.Languages,
+                    title = if (isAr) "اللغة والعرض" else "Language & Display",
+                    subtitle = langDisplaySummary,
+                    onClick = onOpenLanguageDisplay
+                )
+            }
+        }
+
+        // 4. ABOUT & LEGAL
+        item(key = "sec_about_legal") {
+            SettingsGroupCard(
+                title = if (isAr) "حول سكينة" else "About & Legal",
+                isRaining = isRaining
+            ) {
+                SettingsNavItem(
+                    iconRes = SakinahIcons.Info,
+                    title = if (isAr) "حول التطبيق" else "About Sakinah",
+                    subtitle = if (isAr) "تطبيق إسلامي مفتوح المصدر بلا إعلانات" else "Open-source & ad-free Islamic app",
+                    badgeText = "v${dig(BuildConfig.VERSION_NAME)}",
+                    onClick = onOpenAbout
+                )
+                SettingsRowDivider()
+                SettingsNavItem(
+                    iconRes = SakinahIcons.ArrowsClockwise,
+                    title = if (isAr) "التحقق من التحديثات" else "Check for Updates",
+                    subtitle = if (isCheckingForUpdates) {
+                        if (isAr) "جارٍ البحث عن إصدار جديد…" else "Checking GitHub Releases…"
+                    } else {
+                        if (isAr) "فحص أحدث إصدار على GitHub" else "Check latest release on GitHub"
+                    },
+                    badgeText = if (isCheckingForUpdates) {
+                        if (isAr) "جارٍ…" else "Checking"
+                    } else null,
+                    showChevron = !isCheckingForUpdates,
+                    onClick = onCheckForUpdates
+                )
+                SettingsRowDivider()
+                SettingsNavItem(
+                    iconRes = SakinahIcons.ShieldCheck,
+                    title = if (isAr) "سياسة الخصوصية" else "Privacy Policy",
+                    subtitle = if (isAr) "بدون تتبع · تخزين محلي فقط" else "Zero tracking · Local-only storage",
+                    onClick = onOpenPrivacy
+                )
+                SettingsRowDivider()
+                SettingsNavItem(
+                    iconRes = SakinahIcons.Scale,
+                    title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
+                    subtitle = if (isAr) "المصحف والتلاوات والخرائط والخطوط" else "Mushaf, recitations, maps & fonts",
+                    onClick = onOpenSources
+                )
+            }
         }
     }
 }
 
+// =================================================================================================
+// 1. LOCATION SUB-PAGE
+// =================================================================================================
+
 @Composable
-private fun LanguageSettingsSubPage(
+private fun LocationSettingsSubPage(
     settings: UserSettings,
     isRaining: Boolean,
     onBack: () -> Unit,
-    onSelectLanguage: (AppLanguage) -> Unit,
-    onToggleArabicNumerals: (Boolean) -> Unit
+    onToggleAutoLocation: (Boolean) -> Unit,
+    onOpenCities: () -> Unit
 ) {
     val lang = settings.language
     val isAr = lang == AppLanguage.ARABIC
     val strings = SakinahLocalization.strings(lang)
+    val locationLabel = SakinahLocalization.formatPreciseLocation(
+        name = settings.selectedLocation.name,
+        country = settings.selectedLocation.country,
+        language = lang
+    )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+    SettingsSubPageScaffold(
+        title = if (isAr) "الموقع الجغرافي" else "Location",
+        subtitle = if (isAr) "تحديد موقع حساب المواقيت والقبلة" else "Used for prayer times, Qibla & mosques",
+        onBack = onBack
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MinimalBackChevronButton(onClick = onBack)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = strings.languageTitle,
-                    color = DimensionTokens.SnowWhite,
-                    fontFamily = InterDisplayFontFamily,
-                    fontSize = 25.sp,
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.sp
+        item(key = "loc_mode") {
+            SettingsGroupCard(
+                title = if (isAr) "تحديد الموقع" else "Detection Mode",
+                footer = if (isAr) {
+                    "يُحفظ آخر موقع معروف تلقائياً للاستخدام عند انقطاع الاتصال بالإنترنت."
+                } else {
+                    "Your last resolved city is preserved automatically when you are offline."
+                },
+                isRaining = isRaining
+            ) {
+                SettingsSwitchRow(
+                    iconRes = SakinahIcons.MapPin,
+                    title = strings.autoGeolocationTitle,
+                    subtitle = if (isAr) "تحديث تلقائي عبر GPS عند السفر" else "Update automatically via GPS when traveling",
+                    checked = settings.autoLocationEnabled,
+                    onCheckedChange = onToggleAutoLocation
                 )
-                Text(
-                    text = if (isAr) "اختر لغة التطبيق والأرقام" else "Choose app language & numerals",
-                    color = DimensionTokens.Ash,
-                    fontSize = 12.5.sp
+                SettingsRowDivider()
+                SettingsNavItem(
+                    iconRes = SakinahIcons.Compass,
+                    title = if (settings.autoLocationEnabled) {
+                        if (isAr) "الموقع الحالي" else "Current Location"
+                    } else {
+                        strings.manualGeolocationLink
+                    },
+                    subtitle = locationLabel,
+                    badgeText = if (isAr) "تغيير" else "Change",
+                    onClick = onOpenCities
                 )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "لغة التطبيق" else "App Language")
-            SakinahGlassCard(isRaining = isRaining) {
-                AppLanguage.entries.forEachIndexed { index, option ->
-                    if (index > 0) {
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                    }
-                    val selected = lang == option
-                    val nativeSub = when (option) {
-                        AppLanguage.ENGLISH -> if (isAr) "الإنجليزية" else "English"
-                        AppLanguage.ARABIC -> if (isAr) "العربية" else "Arabic"
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectLanguage(option) }
-                            .padding(vertical = 12.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.displayName,
-                                color = if (selected) DimensionTokens.SnowWhite else DimensionTokens.Bone,
-                                fontSize = 15.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = nativeSub,
-                                color = DimensionTokens.Ash,
-                                fontSize = 12.sp
-                            )
-                        }
-                        if (selected) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
-                                    .background(DimensionTokens.SnowWhite)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = SakinahIcons.Check),
-                                    contentDescription = null,
-                                    tint = DimensionTokens.Graphite,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
-                                    .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(DimensionTokens.RadiusPill))
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = lang == AppLanguage.ARABIC) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingsSectionLabel("الأرقام")
-                SakinahGlassCard(isRaining = isRaining) {
-                    SettingsToggleItem(
-                        title = strings.arabicNumeralsTitle,
-                        subtitle = "استخدام الأرقام العربية المشرقية (٠١٢٣)",
-                        checked = settings.useArabicNumerals,
-                        onCheckedChange = onToggleArabicNumerals
-                    )
-                }
             }
         }
     }
 }
 
-/**
- * Dedicated Prayer Times Adjustment sub-page organized into clear, Sakinah-consistent sections:
- * Calculation Method (Automatic + expandable manual list), Asr Juristic School segmented selector,
- * and a dedicated Advanced Adjustments sub-page for High-Latitude, DST, ISNA, and minute offsets.
- */
+// =================================================================================================
+// 2. PRAYER TIMES SUB-PAGE
+// =================================================================================================
+
 @Composable
-private fun PrayerTimeAdjustmentSubPage(
+private fun PrayerTimesSettingsSubPage(
     settings: UserSettings,
     isRaining: Boolean,
     onBack: () -> Unit,
@@ -719,10 +567,9 @@ private fun PrayerTimeAdjustmentSubPage(
     onToggleAutoCalcMethod: (Boolean) -> Unit,
     onSelectCalculationMethod: (CalculationMethod) -> Unit,
     onSelectAsrMethod: (AsrMethod) -> Unit,
-    onToggle24Hour: (Boolean) -> Unit,
-    onToggleTomorrowPrayers: (Boolean) -> Unit,
     onToggleSupererogatory: (Boolean) -> Unit,
-    onSetHijriOffset: (Int) -> Unit,
+    onToggleIqamahTimer: (Boolean) -> Unit,
+    onUpdateIqamahDuration: (PrayerName, Int) -> Unit,
     onResetDefaults: () -> Unit
 ) {
     val lang = settings.language
@@ -731,47 +578,19 @@ private fun PrayerTimeAdjustmentSubPage(
     val strings = SakinahLocalization.strings(lang)
     fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
     var showManualMethods by remember { mutableStateOf(!settings.autoCalculationMethod) }
-    val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+    SettingsSubPageScaffold(
+        title = if (isAr) "مواقيت الصلاة" else "Prayer Times",
+        subtitle = if (isAr) "طريقة الحساب، العصر، ومؤقت الإقامة" else "Calculation method, Asr & Iqamah timer",
+        onBack = onBack
     ) {
-        // Header
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MinimalBackChevronButton(onClick = onBack)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = strings.prayerAdjustmentsTitle,
-                    color = DimensionTokens.SnowWhite,
-                    fontFamily = InterDisplayFontFamily,
-                    fontSize = 25.sp,
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.sp
-                )
-                Text(
-                    text = if (isAr) "الحساب والعرض والتقويم" else "Calculation, display & calendar",
-                    color = DimensionTokens.Ash,
-                    fontSize = 12.5.sp
-                )
-            }
-        }
-
-        // 1. CALCULATION METHOD
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "طريقة الحساب" else "Calculation Method")
-
-            SakinahGlassCard(isRaining = isRaining) {
-                SettingsToggleItem(
+        // 1. Calculation Method
+        item(key = "prayer_calc_method") {
+            SettingsGroupCard(
+                title = if (isAr) "طريقة الحساب" else "Calculation Method",
+                isRaining = isRaining
+            ) {
+                SettingsSwitchRow(
                     title = if (isAr) "تحديد تلقائي حسب الموقع" else "Automatic by Location",
                     subtitle = settings.calculationMethod.localizedName(lang),
                     checked = settings.autoCalculationMethod,
@@ -783,10 +602,10 @@ private fun PrayerTimeAdjustmentSubPage(
 
                 AnimatedVisibility(visible = !settings.autoCalculationMethod) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-
+                        SettingsRowDivider()
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { showManualMethods = !showManualMethods }
@@ -802,7 +621,7 @@ private fun PrayerTimeAdjustmentSubPage(
                                 Text(
                                     text = settings.calculationMethod.localizedName(lang),
                                     color = DimensionTokens.Ash,
-                                    fontSize = 12.5.sp
+                                    fontSize = 12.sp
                                 )
                             }
                             Icon(
@@ -811,47 +630,19 @@ private fun PrayerTimeAdjustmentSubPage(
                                 ),
                                 contentDescription = null,
                                 tint = DimensionTokens.Ash,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
 
                         AnimatedVisibility(visible = showManualMethods) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                                CalculationMethod.entries.forEachIndexed { idx, method ->
-                                    val selected = settings.calculationMethod == method
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                onSelectCalculationMethod(method)
-                                                showManualMethods = false
-                                            }
-                                            .padding(vertical = 11.dp)
-                                    ) {
-                                        MonochromeRadioIndicator(selected = selected)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = method.localizedName(lang),
-                                                color = if (selected) DimensionTokens.SnowWhite else DimensionTokens.Bone,
-                                                fontSize = 14.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                            )
-                                            val detail = dig(
-                                                if (method.ishaMinutesAfterMaghrib != null) {
-                                                    "${PrayerName.FAJR.localizedName(lang)} ${method.fajrAngle}° · ${PrayerName.ISHA.localizedName(lang)} +${method.ishaMinutesAfterMaghrib}${strings.minShort}"
-                                                } else {
-                                                    "${PrayerName.FAJR.localizedName(lang)} ${method.fajrAngle}° · ${PrayerName.ISHA.localizedName(lang)} ${method.ishaAngle}°"
-                                                }
-                                            )
-                                            Text(text = detail, color = DimensionTokens.Ash, fontSize = 11.5.sp)
-                                        }
-                                    }
-                                    if (idx < CalculationMethod.entries.lastIndex) {
-                                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                                    }
+                                CalculationMethod.entries.forEach { method ->
+                                    SettingsRowDivider()
+                                    SettingsSelectionRow(
+                                        title = method.localizedName(lang),
+                                        selected = settings.calculationMethod == method,
+                                        onClick = { onSelectCalculationMethod(method) }
+                                    )
                                 }
                             }
                         }
@@ -860,153 +651,119 @@ private fun PrayerTimeAdjustmentSubPage(
             }
         }
 
-        // 2. ASR JURISTIC SCHOOL
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "مذهب صلاة العصر" else "Asr Juristic School")
+        // 2. Asr Juristic Method
+        item(key = "prayer_asr_method") {
+            SettingsGroupCard(
+                title = strings.asrMethodLabel,
+                footer = if (isAr) {
+                    "الجمهور (الشافعي والمالكي والحنبلي) يحسب العصر عند مثل ظل الشيء، والمذهب الحنفي عند مثليه."
+                } else {
+                    "Standard (Shafi'i, Maliki, Hanbali) uses 1× shadow length; Hanafi uses 2× shadow length."
+                },
+                isRaining = isRaining
+            ) {
+                SettingsSegmentedBlock(
+                    title = if (isAr) "المذهب الفقهي للعصر" else "Juristic School",
+                    options = AsrMethod.entries,
+                    selected = settings.asrMethod,
+                    labelOf = { method ->
+                        when (method) {
+                            AsrMethod.STANDARD -> if (isAr) "الجمهور" else "Standard"
+                            AsrMethod.HANAFI -> if (isAr) "الحنفي" else "Hanafi"
+                        }
+                    },
+                    onSelect = onSelectAsrMethod
+                )
+            }
+        }
 
-            SakinahGlassCard(isRaining = isRaining) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                ) {
-                    val options = listOf(
-                        AsrMethod.STANDARD to (if (isAr) "الجمهور" else "Standard"),
-                        AsrMethod.HANAFI to (if (isAr) "الحنفي" else "Hanafi")
-                    )
-                    options.forEach { (method, label) ->
-                        val selected = settings.asrMethod == method
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(pillShape)
-                                .background(if (selected) DimensionTokens.SnowWhite else Color.Transparent)
-                                .border(
-                                    1.dp,
-                                    if (selected) DimensionTokens.SnowWhite else DimensionTokens.HairlineBorder,
-                                    pillShape
-                                )
-                                .clickable { onSelectAsrMethod(method) }
-                                .padding(vertical = 9.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) DimensionTokens.Graphite else DimensionTokens.Bone,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium
+        // 3. Post-Adhan Iqamah Timer (Optional, Off by Default)
+        item(key = "prayer_iqamah_timer") {
+            SettingsGroupCard(
+                title = if (isAr) "مؤقت الإقامة" else "Iqamah Timer",
+                isRaining = isRaining
+            ) {
+                SettingsSwitchRow(
+                    title = if (isAr) "مؤقت الإقامة بعد الأذان" else "Post-Adhan Iqamah Timer",
+                    subtitle = if (isAr) {
+                        "يعرض عدّاد الإقامة في التطبيق والودجت بعد الأذان"
+                    } else {
+                        "Show Iqamah countdown in app & widgets after Adhan"
+                    },
+                    checked = settings.iqamahTimerEnabled,
+                    onCheckedChange = onToggleIqamahTimer
+                )
+
+                AnimatedVisibility(visible = settings.iqamahTimerEnabled) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val iqamahPrayers = listOf(
+                            PrayerName.FAJR,
+                            PrayerName.DHUHR,
+                            PrayerName.ASR,
+                            PrayerName.MAGHRIB,
+                            PrayerName.ISHA
+                        )
+                        iqamahPrayers.forEach { prayer ->
+                            SettingsRowDivider()
+                            val mins = settings.iqamahDurations.minutesFor(prayer)
+                            SettingsStepperRow(
+                                title = prayer.localizedName(lang),
+                                valueText = if (mins == 0) {
+                                    if (isAr) "إيقاف" else "Off"
+                                } else {
+                                    if (isAr) "${dig(mins.toString())} د" else "${dig(mins.toString())} min"
+                                },
+                                isModified = mins > 0,
+                                canDecrement = mins > 0,
+                                canIncrement = mins < 60,
+                                onDecrement = { onUpdateIqamahDuration(prayer, (mins - 1).coerceAtLeast(0)) },
+                                onIncrement = { onUpdateIqamahDuration(prayer, (mins + 1).coerceAtMost(60)) }
                             )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = if (isAr) {
-                        "الجمهور: الشافعي والمالكي والحنبلي · المذهب الحنفي يؤخر وقت صلاة العصر."
-                    } else {
-                        "Standard: Shafi'i, Maliki & Hanbali · Hanafi calculates Asr later."
-                    },
-                    color = DimensionTokens.Ash,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
-                )
             }
         }
 
-        // 3. DISPLAY & CALENDAR
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "العرض والتقويم" else "Display & Calendar")
-
-            SakinahGlassCard(isRaining = isRaining) {
-                SettingsToggleItem(
-                    title = dig(strings.time12HourTitle),
-                    checked = !settings.use24HourFormat,
-                    onCheckedChange = { is12Hour -> onToggle24Hour(!is12Hour) }
-                )
-
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-
-                SettingsToggleItem(
+        // 4. Schedule Options & Advanced
+        item(key = "prayer_options_advanced") {
+            SettingsGroupCard(
+                title = if (isAr) "الجدول والإعدادات المتقدمة" else "Schedule & Advanced",
+                isRaining = isRaining
+            ) {
+                SettingsSwitchRow(
                     title = strings.viewSupererogatoryTitle,
+                    subtitle = if (isAr) "الضحى وثلث الليل الأول ومنتصف الليل والقيام والوتر" else "Duha, Night thirds, Midnight, Qiyam & Witr",
                     checked = settings.showSupererogatoryPrayers,
                     onCheckedChange = onToggleSupererogatory
                 )
-
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                ) {
-                    Text(
-                        text = strings.adjustHijriDate,
-                        color = DimensionTokens.Bone,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    StepperControl(
-                        valueText = dig(
-                            when {
-                                settings.hijriDayOffset > 0 -> "+${settings.hijriDayOffset}${strings.dayShort}"
-                                settings.hijriDayOffset < 0 -> "${settings.hijriDayOffset}${strings.dayShort}"
-                                else -> "0${strings.dayShort}"
-                            }
-                        ),
-                        onDecrement = { onSetHijriOffset(settings.hijriDayOffset - 1) },
-                        onIncrement = { onSetHijriOffset(settings.hijriDayOffset + 1) },
-                        canDecrement = settings.hijriDayOffset > -2,
-                        canIncrement = settings.hijriDayOffset < 2
-                    )
-                }
-            }
-        }
-
-        // 4. ADVANCED ADJUSTMENTS (SEPARATE SUB-PAGE)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "متقدم" else "Advanced")
-
-            SakinahGlassCard(isRaining = isRaining) {
-                SettingsNavRow(
+                SettingsRowDivider()
+                SettingsNavItem(
                     iconRes = SakinahIcons.GearSix,
                     title = if (isAr) "إعدادات متقدمة" else "Advanced Adjustments",
-                    subtitle = if (isAr) "خطوط العرض العليا، التوقيت الصيفي، والتعديل بالدقائق"
-                    else "High-latitude, DST, ISNA & minute offsets",
+                    subtitle = if (isAr) "خطوط العرض العليا، التوقيت الصيفي، والتعديل بالدقائق" else "High-latitude, DST, ISNA & minute offsets",
                     onClick = onOpenAdvanced
                 )
             }
         }
 
-        // 4. Subtle Reset to Defaults
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(pillShape)
-                .background(DimensionTokens.Graphite.copy(alpha = 0.45f))
-                .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
-                .clickable(onClick = onResetDefaults)
-                .padding(vertical = 13.dp)
-        ) {
-            Text(
+        // 5. Reset Defaults
+        item(key = "prayer_reset") {
+            SettingsActionButton(
                 text = strings.returnToDefaultSettings,
-                color = DimensionTokens.Bone,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium
+                isPrimary = false,
+                onClick = onResetDefaults
             )
         }
     }
 }
 
-/**
- * Dedicated Advanced Prayer Adjustments sub-page for power-user controls:
- * High-Latitude Rule (radio group), Daylight Saving Time, ISNA Comparison, and Manual Minute Offsets.
- */
+// =================================================================================================
+// 2B. ADVANCED PRAYER ADJUSTMENTS SUB-PAGE
+// =================================================================================================
+
 @Composable
-private fun AdvancedPrayerAdjustmentSubPage(
+private fun AdvancedPrayerSubPage(
     settings: UserSettings,
     isRaining: Boolean,
     onBack: () -> Unit,
@@ -1021,373 +778,473 @@ private fun AdvancedPrayerAdjustmentSubPage(
     val arNums = settings.useArabicNumerals
     val strings = SakinahLocalization.strings(lang)
     fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
-    val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+    SettingsSubPageScaffold(
+        title = if (isAr) "إعدادات متقدمة" else "Advanced Adjustments",
+        subtitle = if (isAr) "ضبط دقيق لحساب المواقيت" else "Fine-tune calculation parameters",
+        onBack = onBack
     ) {
-        // Header
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MinimalBackChevronButton(onClick = onBack)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isAr) "إعدادات متقدمة" else "Advanced Adjustments",
-                    color = DimensionTokens.SnowWhite,
-                    fontFamily = InterDisplayFontFamily,
-                    fontSize = 25.sp,
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.sp
-                )
-                Text(
-                    text = if (isAr) "خيارات دقيقة لحساب المواقيت" else "Fine-tune calculation parameters",
-                    color = DimensionTokens.Ash,
-                    fontSize = 12.5.sp
-                )
-            }
-        }
-
-        // 1. HIGH-LATITUDE RULE (clean radio selector)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "قاعدة خطوط العرض العليا" else "High-Latitude Rule")
-
-            SakinahGlassCard(isRaining = isRaining) {
+        item(key = "adv_high_lat") {
+            SettingsGroupCard(
+                title = if (isAr) "قاعدة خطوط العرض العليا" else "High-Latitude Rule",
+                isRaining = isRaining
+            ) {
                 val rules = listOf(
                     HighLatitudeRule.ANGLE_BASED to strings.angleBasedMethodLabel,
                     HighLatitudeRule.SEVENTH_OF_NIGHT to strings.seventhNightMethodLabel,
                     HighLatitudeRule.MIDDLE_OF_NIGHT to strings.midnightMethodLabel
                 )
                 rules.forEachIndexed { idx, (rule, label) ->
-                    val selected = settings.highLatitudeRule == rule
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectHighLatRule(rule) }
-                            .padding(vertical = 11.dp)
-                    ) {
-                        MonochromeRadioIndicator(selected = selected)
-                        Text(
-                            text = label,
-                            color = if (selected) DimensionTokens.SnowWhite else DimensionTokens.Bone,
-                            fontSize = 14.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (idx < rules.lastIndex) {
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                    }
+                    if (idx > 0) SettingsRowDivider()
+                    SettingsSelectionRow(
+                        title = label,
+                        selected = settings.highLatitudeRule == rule,
+                        onClick = { onSelectHighLatRule(rule) }
+                    )
                 }
             }
         }
 
-        // 2. TIME & COMPARISON (DST + ISNA)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(if (isAr) "التوقيت والمقارنة" else "Time & Comparison")
-
-            SakinahGlassCard(isRaining = isRaining) {
-                SettingsToggleItem(
+        item(key = "adv_dst_isna") {
+            SettingsGroupCard(
+                title = if (isAr) "التوقيت والمقارنة" else "Time & Comparison",
+                isRaining = isRaining
+            ) {
+                SettingsSwitchRow(
                     title = strings.daylightSavingLabel,
                     subtitle = if (isAr) "إضافة ساعة واحدة لمواقيت الصلاة" else "Shift all prayer times by +1 hour",
                     checked = settings.daylightSavingEnabled,
                     onCheckedChange = onToggleDaylightSaving
                 )
-                HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                SettingsToggleItem(
+                SettingsRowDivider()
+                SettingsSwitchRow(
                     title = if (isAr) "مقارنة مع تقويم ISNA" else "Compare with ISNA",
-                    subtitle = if (isAr) "عرض وقت الفجر والعشاء وفق ISNA للمقارنة" else "Show ISNA Fajr & Isha alongside local times",
+                    subtitle = if (isAr) "عرض الفجر والعشاء وفق ISNA للمقارنة" else "Show ISNA Fajr & Isha alongside local times",
                     checked = settings.showIsnaComparison,
                     onCheckedChange = onToggleIsnaComparison
                 )
             }
         }
 
-        // 3. MANUAL MINUTE OFFSETS
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(strings.manualMinuteOffsetsTitle)
-
-            SakinahGlassCard(isRaining = isRaining) {
+        item(key = "adv_minute_offsets") {
+            SettingsGroupCard(
+                title = strings.manualMinuteOffsetsTitle,
+                isRaining = isRaining
+            ) {
                 PrayerName.entries.forEachIndexed { idx, prayer ->
+                    if (idx > 0) SettingsRowDivider()
                     val offset = settings.minuteOffsets.offsetOf(prayer)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 11.dp)
-                    ) {
+                    SettingsStepperRow(
+                        title = prayer.localizedName(lang),
+                        valueText = dig(
+                            when {
+                                offset > 0 -> "+$offset${strings.minShort}"
+                                offset < 0 -> "$offset${strings.minShort}"
+                                else -> "0${strings.minShort}"
+                            }
+                        ),
+                        isModified = offset != 0,
+                        canDecrement = offset > -30,
+                        canIncrement = offset < 30,
+                        onDecrement = { onSetMinuteOffset(prayer, offset - 1) },
+                        onIncrement = { onSetMinuteOffset(prayer, offset + 1) }
+                    )
+                }
+            }
+        }
+
+        item(key = "adv_reset") {
+            SettingsActionButton(
+                text = strings.returnToDefaultSettings,
+                isPrimary = false,
+                onClick = onResetDefaults
+            )
+        }
+    }
+}
+
+// =================================================================================================
+// 3. QURAN SETTINGS SUB-PAGE (NEW — UNIFIED WITH MUSHAF & AUDIO PREFERENCES)
+// =================================================================================================
+
+@Composable
+private fun QuranSettingsSubPage(
+    settings: UserSettings,
+    quranProgress: QuranProgressState,
+    quranRepo: QuranPreferencesRepository,
+    isRaining: Boolean,
+    onBack: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val lang = settings.language
+    val isAr = lang == AppLanguage.ARABIC
+    val arNums = settings.useArabicNumerals
+    val qStrings = QuranLocalization.strings(lang)
+    fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
+
+    var showReciterList by remember { mutableStateOf(false) }
+    val selectedReciter = remember(quranProgress.selectedReciterId) {
+        QuranReciterCatalog.byId(quranProgress.selectedReciterId)
+    }
+
+    SettingsSubPageScaffold(
+        title = if (isAr) "إعدادات القرآن" else "Quran Settings",
+        subtitle = if (isAr) "مظهر المصحف والقراءة والتلاوة" else "Mushaf appearance, reading & audio",
+        onBack = onBack
+    ) {
+        // 1. Mushaf Appearance
+        item(key = "quran_appearance") {
+            SettingsGroupCard(
+                title = if (isAr) "مظهر المصحف" else "Mushaf Appearance",
+                isRaining = isRaining
+            ) {
+                SettingsSegmentedBlock(
+                    title = if (isAr) "سمة الصفحة" else "Page Theme",
+                    options = MushafTheme.entries,
+                    selected = quranProgress.mushafTheme,
+                    labelOf = { theme ->
+                        when (theme) {
+                            MushafTheme.DARK -> if (isAr) "داكن" else "Dark"
+                            MushafTheme.SEPIA -> if (isAr) "دافئ" else "Sepia"
+                            MushafTheme.LIGHT -> if (isAr) "فاتح" else "Light"
+                        }
+                    },
+                    onSelect = { theme -> scope.launch { quranRepo.setMushafTheme(theme) } }
+                )
+                SettingsRowDivider()
+                SettingsSegmentedBlock(
+                    title = if (isAr) "حجم الخط" else "Verse Text Size",
+                    options = MushafFontScale.entries,
+                    selected = quranProgress.fontScale,
+                    labelOf = { scale ->
+                        when (scale) {
+                            MushafFontScale.SMALL -> if (isAr) "صغير" else "Small"
+                            MushafFontScale.MEDIUM -> if (isAr) "متوسط" else "Medium"
+                            MushafFontScale.LARGE -> if (isAr) "كبير" else "Large"
+                        }
+                    },
+                    onSelect = { scale -> scope.launch { quranRepo.setFontScale(scale) } }
+                )
+                SettingsRowDivider()
+                SettingsSegmentedBlock(
+                    title = if (isAr) "تصفح الصفحات" else "Page Navigation",
+                    options = MushafNavMode.entries,
+                    selected = quranProgress.navMode,
+                    labelOf = { mode ->
+                        when (mode) {
+                            MushafNavMode.HORIZONTAL -> if (isAr) "أفقي" else "Horizontal"
+                            MushafNavMode.VERTICAL -> if (isAr) "عمودي" else "Vertical"
+                        }
+                    },
+                    onSelect = { mode -> scope.launch { quranRepo.setNavMode(mode) } }
+                )
+                SettingsRowDivider()
+                SettingsSegmentedBlock(
+                    title = if (isAr) "شريط الأدوات" else "Reader Controls",
+                    options = MushafControlsMode.entries,
+                    selected = quranProgress.controlsMode,
+                    labelOf = { mode ->
+                        when (mode) {
+                            MushafControlsMode.ON_TAP -> if (isAr) "عند اللمس" else "On Tap"
+                            MushafControlsMode.ALWAYS_VISIBLE -> if (isAr) "ظاهر دائماً" else "Always Visible"
+                        }
+                    },
+                    onSelect = { mode -> scope.launch { quranRepo.setControlsMode(mode) } }
+                )
+            }
+        }
+
+        // 2. Reading Experience
+        item(key = "quran_reading_exp") {
+            SettingsGroupCard(
+                title = if (isAr) "تجربة القراءة" else "Reading Experience",
+                isRaining = isRaining
+            ) {
+                SettingsSwitchRow(
+                    title = if (isAr) "إبقاء الشاشة مضاءة" else "Keep Screen On",
+                    subtitle = if (isAr) "منع إطفاء الشاشة أثناء قراءة المصحف" else "Prevent screen sleep while reading the Mushaf",
+                    checked = quranProgress.keepScreenOn,
+                    onCheckedChange = { enabled -> scope.launch { quranRepo.setKeepScreenOn(enabled) } }
+                )
+                SettingsRowDivider()
+                SettingsSwitchRow(
+                    title = if (isAr) "اهتزاز عند تقليب الصفحات" else "Haptic Page Turn",
+                    subtitle = if (isAr) "استجابة لمسية خفيفة عند الانتقال لصفحة جديدة" else "Subtle haptic feedback when turning pages",
+                    checked = quranProgress.hapticPageTurn,
+                    onCheckedChange = { enabled -> scope.launch { quranRepo.setHapticPageTurn(enabled) } }
+                )
+            }
+        }
+
+        // 3. Audio & Recitation
+        item(key = "quran_audio") {
+            val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f)
+            val currentSpeed = speeds.minByOrNull { kotlin.math.abs(it - quranProgress.playbackSpeed) } ?: 1.0f
+
+            SettingsGroupCard(
+                title = if (isAr) "التلاوة الصوتية" else "Audio & Recitation",
+                isRaining = isRaining
+            ) {
+                SettingsSegmentedBlock(
+                    title = if (isAr) "سرعة التلاوة" else "Playback Speed",
+                    options = speeds,
+                    selected = currentSpeed,
+                    labelOf = { spd ->
+                        val raw = when {
+                            spd < 0.9f -> "0.75×"
+                            spd < 1.15f -> "1×"
+                            spd < 1.4f -> "1.25×"
+                            else -> "1.5×"
+                        }
+                        dig(raw)
+                    },
+                    onSelect = { spd -> scope.launch { quranRepo.setPlaybackSpeed(spd) } }
+                )
+                SettingsRowDivider()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showReciterList = !showReciterList }
+                        .padding(vertical = 12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = prayer.localizedName(lang),
-                            color = if (offset != 0) DimensionTokens.SnowWhite else DimensionTokens.Bone,
-                            fontSize = 14.5.sp,
+                            text = if (isAr) "القارئ الافتراضي" else "Default Reciter",
+                            color = DimensionTokens.SnowWhite,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
                         )
-                        StepperControl(
-                            valueText = dig(
-                                when {
-                                    offset > 0 -> "+$offset${strings.minShort}"
-                                    offset < 0 -> "$offset${strings.minShort}"
-                                    else -> "0${strings.minShort}"
-                                }
-                            ),
-                            isModified = offset != 0,
-                            onDecrement = { onSetMinuteOffset(prayer, offset - 1) },
-                            onIncrement = { onSetMinuteOffset(prayer, offset + 1) },
-                            canDecrement = offset > -30,
-                            canIncrement = offset < 30
+                        Text(
+                            text = if (isAr) selectedReciter.arabicName else selectedReciter.englishName,
+                            color = DimensionTokens.Ash,
+                            fontSize = 12.sp
                         )
                     }
-                    if (idx < PrayerName.entries.lastIndex) {
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                    Icon(
+                        painter = painterResource(
+                            id = if (showReciterList) SakinahIcons.CaretUp else SakinahIcons.CaretDown
+                        ),
+                        contentDescription = null,
+                        tint = DimensionTokens.Ash,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                AnimatedVisibility(visible = showReciterList) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        QuranReciterCatalog.reciters.forEach { reciter ->
+                            SettingsRowDivider()
+                            SettingsSelectionRow(
+                                title = if (isAr) reciter.arabicName else reciter.englishName,
+                                selected = reciter.id == selectedReciter.id,
+                                onClick = {
+                                    scope.launch { quranRepo.setSelectedReciter(reciter.id) }
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 4. Reset to Defaults
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(pillShape)
-                .background(DimensionTokens.Graphite.copy(alpha = 0.45f))
-                .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
-                .clickable(onClick = onResetDefaults)
-                .padding(vertical = 13.dp)
-        ) {
-            Text(
-                text = strings.returnToDefaultSettings,
-                color = DimensionTokens.Bone,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompactSwitchRow(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-    ) {
-        Text(
-            text = title,
-            color = DimensionTokens.Bone,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f).padding(end = 12.dp)
-        )
-        DimensionSwitch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun SettingsToggleItem(
-    title: String,
-    subtitle: String? = null,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = DimensionTokens.Bone, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, color = DimensionTokens.Ash, fontSize = 12.sp, lineHeight = 16.sp)
+        // 4. Tafsir Book Selection + English Disclaimer
+        item(key = "quran_tafsir") {
+            SettingsGroupCard(
+                title = if (isAr) "التفسير" else "Tafsir",
+                footer = if (!isAr) TafsirBook.ENGLISH_DISCLAIMER else null,
+                isRaining = isRaining
+            ) {
+                TafsirBook.entries.forEachIndexed { idx, book ->
+                    if (idx > 0) SettingsRowDivider()
+                    SettingsSelectionRow(
+                        title = book.localizedName(lang),
+                        selected = quranProgress.selectedTafsirBook == book,
+                        onClick = {
+                            scope.launch { quranRepo.setSelectedTafsirBook(book) }
+                        }
+                    )
+                }
             }
         }
-        DimensionSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+
+// =================================================================================================
+// 4. LANGUAGE & DISPLAY SUB-PAGE
+// =================================================================================================
 
 @Composable
-private fun StepperControl(
-    valueText: String,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-    canDecrement: Boolean,
-    canIncrement: Boolean,
-    isModified: Boolean = false
+private fun LanguageDisplaySubPage(
+    settings: UserSettings,
+    isRaining: Boolean,
+    onBack: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleArabicNumerals: (Boolean) -> Unit,
+    onSelectTimeFormat: (TimeFormatPreference) -> Unit,
+    onToggleHijriDate: (Boolean) -> Unit,
+    onSetHijriOffset: (Int) -> Unit
 ) {
-    val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(pillShape)
-            .background(Color.White.copy(alpha = if (isModified) 0.10f else 0.05f))
-            .border(
-                width = 1.dp,
-                color = if (isModified) DimensionTokens.SnowWhite.copy(alpha = 0.36f) else DimensionTokens.HairlineBorder,
-                shape = pillShape
-            )
+    val lang = settings.language
+    val isAr = lang == AppLanguage.ARABIC
+    val arNums = settings.useArabicNumerals
+    val strings = SakinahLocalization.strings(lang)
+    fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
+
+    SettingsSubPageScaffold(
+        title = if (isAr) "اللغة والعرض" else "Language & Display",
+        subtitle = if (isAr) "اللغة والأرقام وتنسيق الوقت والتقويم" else "Language, numerals, time format & calendar",
+        onBack = onBack
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(width = 34.dp, height = 32.dp)
-                .clickable(enabled = canDecrement, onClick = onDecrement)
-        ) {
-            Icon(
-                painter = painterResource(id = SakinahIcons.Minus),
-                contentDescription = null,
-                tint = if (canDecrement) DimensionTokens.SnowWhite else DimensionTokens.Slate,
-                modifier = Modifier.size(13.dp)
-            )
+        // 1. App Language
+        item(key = "pref_language") {
+            SettingsGroupCard(
+                title = if (isAr) "لغة التطبيق" else "App Language",
+                isRaining = isRaining
+            ) {
+                AppLanguage.entries.forEachIndexed { idx, option ->
+                    if (idx > 0) SettingsRowDivider()
+                    val nativeSub = when (option) {
+                        AppLanguage.ENGLISH -> if (isAr) "الإنجليزية" else "English"
+                        AppLanguage.ARABIC -> if (isAr) "العربية" else "Arabic"
+                    }
+                    SettingsSelectionRow(
+                        title = option.displayName,
+                        subtitle = nativeSub,
+                        selected = lang == option,
+                        onClick = { onSelectLanguage(option) }
+                    )
+                }
+
+                AnimatedVisibility(visible = lang == AppLanguage.ARABIC) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRowDivider()
+                        SettingsSwitchRow(
+                            title = strings.arabicNumeralsTitle,
+                            subtitle = "استخدام الأرقام العربية المشرقية (٠١٢٣)",
+                            checked = settings.useArabicNumerals,
+                            onCheckedChange = onToggleArabicNumerals
+                        )
+                    }
+                }
+            }
         }
 
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(14.dp)
-                .background(DimensionTokens.HairlineDivider)
-        )
-
-        Text(
-            text = valueText,
-            color = if (isModified) DimensionTokens.SnowWhite else DimensionTokens.Ash,
-            fontSize = 12.5.sp,
-            fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium,
-            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            modifier = Modifier.width(42.dp),
-            textAlign = TextAlign.Center
-        )
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(14.dp)
-                .background(DimensionTokens.HairlineDivider)
-        )
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(width = 34.dp, height = 32.dp)
-                .clickable(enabled = canIncrement, onClick = onIncrement)
-        ) {
-            Icon(
-                painter = painterResource(id = SakinahIcons.Plus),
-                contentDescription = null,
-                tint = if (canIncrement) DimensionTokens.SnowWhite else DimensionTokens.Slate,
-                modifier = Modifier.size(13.dp)
-            )
+        // 2. Time Format & Hijri Calendar
+        item(key = "pref_time_calendar") {
+            SettingsGroupCard(
+                title = if (isAr) "الوقت والتقويم" else "Time & Calendar",
+                isRaining = isRaining
+            ) {
+                SettingsSegmentedBlock(
+                    title = if (isAr) "تنسيق الوقت" else "Time Format",
+                    options = TimeFormatPreference.entries,
+                    selected = settings.timeFormatPreference,
+                    labelOf = { option -> dig(option.localizedLabel(lang)) },
+                    onSelect = onSelectTimeFormat
+                )
+                SettingsRowDivider()
+                SettingsStepperRow(
+                    title = strings.adjustHijriDate,
+                    valueText = dig(
+                        when {
+                            settings.hijriDayOffset > 0 -> "+${settings.hijriDayOffset}${strings.dayShort}"
+                            settings.hijriDayOffset < 0 -> "${settings.hijriDayOffset}${strings.dayShort}"
+                            else -> "0${strings.dayShort}"
+                        }
+                    ),
+                    isModified = settings.hijriDayOffset != 0,
+                    canDecrement = settings.hijriDayOffset > -2,
+                    canIncrement = settings.hijriDayOffset < 2,
+                    onDecrement = { onSetHijriOffset(settings.hijriDayOffset - 1) },
+                    onIncrement = { onSetHijriOffset(settings.hijriDayOffset + 1) }
+                )
+            }
         }
     }
 }
 
-private data class SettingsInfoSection(
-    val heading: String,
+// =================================================================================================
+// 5. ABOUT, PRIVACY POLICY & SOURCES / LICENSES SUB-PAGES
+// =================================================================================================
+
+private data class SettingsInfoBlock(
+    val eyebrow: String,
     val body: String,
     val linkLabel: String? = null,
     val linkUrl: String? = null
 )
 
 @Composable
-private fun SettingsInfoPageShell(
+private fun SettingsInfoDocumentSubPage(
     title: String,
+    subtitle: String? = null,
     isRaining: Boolean,
     onBack: () -> Unit,
-    sections: List<SettingsInfoSection>
+    blocks: List<SettingsInfoBlock>,
+    extraBottomItem: (@Composable () -> Unit)? = null
 ) {
     val uriHandler = LocalUriHandler.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MinimalBackChevronButton(onClick = onBack)
-            Text(
-                text = title,
-                color = DimensionTokens.SnowWhite,
-                fontFamily = InterDisplayFontFamily,
-                fontSize = 26.sp,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp,
-                modifier = Modifier.weight(1f)
-            )
-        }
+    val linkShape = RoundedCornerShape(12.dp)
 
-        sections.forEach { section ->
-            SakinahGlassCard(isRaining = isRaining) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+    SettingsSubPageScaffold(
+        title = title,
+        subtitle = subtitle,
+        onBack = onBack
+    ) {
+        blocks.forEachIndexed { idx, block ->
+            item(key = "info_block_$idx") {
+                SettingsGroupCard(
+                    title = block.eyebrow,
+                    isRaining = isRaining
                 ) {
-                    Text(
-                        text = section.heading,
-                        color = DimensionTokens.SnowWhite,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = section.body,
-                        color = DimensionTokens.Ash,
-                        fontSize = 13.5.sp,
-                        lineHeight = 21.sp
-                    )
-                    if (section.linkLabel != null && section.linkUrl != null) {
-                        Spacer(Modifier.height(2.dp))
-                        val linkShape = RoundedCornerShape(12.dp)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(linkShape)
-                                .background(DimensionTokens.SnowWhite.copy(alpha = 0.07f))
-                                .border(0.75.dp, DimensionTokens.HairlineBorder, linkShape)
-                                .clickable {
-                                    runCatching { uriHandler.openUri(section.linkUrl) }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 11.dp)
-                        ) {
-                            Text(
-                                text = section.linkLabel,
-                                color = DimensionTokens.SnowWhite,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                painter = painterResource(id = SakinahIcons.CaretRight),
-                                contentDescription = null,
-                                tint = DimensionTokens.Ash,
-                                modifier = Modifier.size(16.dp)
-                            )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = block.body,
+                            color = DimensionTokens.Bone,
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.sp
+                        )
+                        if (block.linkLabel != null && block.linkUrl != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(linkShape)
+                                    .background(DimensionTokens.SnowWhite.copy(alpha = 0.08f))
+                                    .border(0.75.dp, DimensionTokens.HairlineBorder, linkShape)
+                                    .clickable { runCatching { uriHandler.openUri(block.linkUrl) } }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Text(
+                                    text = block.linkLabel,
+                                    color = DimensionTokens.SnowWhite,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    painter = painterResource(id = SakinahIcons.CaretRight),
+                                    contentDescription = null,
+                                    tint = DimensionTokens.Ash,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+        if (extraBottomItem != null) {
+            item(key = "info_extra_bottom") {
+                extraBottomItem()
             }
         }
     }
@@ -1396,48 +1253,66 @@ private fun SettingsInfoPageShell(
 @Composable
 private fun SettingsAboutSubPage(
     language: AppLanguage,
+    useArabicNumerals: Boolean,
     isRaining: Boolean,
+    isCheckingForUpdates: Boolean,
+    onCheckForUpdates: () -> Unit,
     onBack: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
+    fun dig(s: String): String = SakinahLocalization.digits(s, language, useArabicNumerals)
     val repoUrl = "https://github.com/Sulaiman-Dawood/Sakinah"
-    SettingsInfoPageShell(
+
+    SettingsInfoDocumentSubPage(
         title = if (isAr) "حول سكينة" else "About Sakinah",
+        subtitle = if (isAr) "الإصدار ${dig(BuildConfig.VERSION_NAME)}" else "Version ${BuildConfig.VERSION_NAME}",
         isRaining = isRaining,
         onBack = onBack,
-        sections = if (isAr) {
+        blocks = if (isAr) {
             listOf(
-                SettingsInfoSection(
-                    heading = "سكينة · الإصدار ${BuildConfig.VERSION_NAME}",
+                SettingsInfoBlock(
+                    eyebrow = "نظرة عامة",
                     body = "تطبيق أندرويد مفتوح المصدر يجمع الأدوات الإسلامية اليومية في مكان واحد: مواقيت الصلاة، المصحف الشريف، التلاوات الصوتية، الأذكار، الأدعية، الرقية الشرعية، القبلة، المساجد القريبة، وأدوات الشاشة الرئيسية. مجاني بالكامل وبدون إعلانات أو تسجيل دخول."
                 ),
-                SettingsInfoSection(
-                    heading = "آلية العمل",
-                    body = "تُحسب مواقيت الصلاة واتجاه القبلة محلياً على جهازك، كما تعمل الأذكار والأدعية والرقية والسبحة دون اتصال بالإنترنت. يُستخدم الاتصال فقط عند تشغيل التلاوات، أو تحميل صفحات المصحف، أو البحث عن المدن والمساجد القريبة."
+                SettingsInfoBlock(
+                    eyebrow = "آلية العمل",
+                    body = "تُحسب مواقيت الصلاة واتجاه القبلة محلياً على جهازك، كما تعمل الأذكار والأدعية والرقية والسبحة دون اتصال بالإنترنت. يُستخدم الاتصال فقط عند تشغيل التلاوات، أو تحميل صفحات المصحف والتفسير، أو البحث عن المدن والمساجد القريبة."
                 ),
-                SettingsInfoSection(
-                    heading = "الكود المصدري",
-                    body = "تطبيق سكينة مفتوح المصدر على GitHub. يمكنك مراجعة الكود المصدري أو الإبلاغ عن المشكلات ومتابعة التحديثات عبر المستودع.",
+                SettingsInfoBlock(
+                    eyebrow = "الكود المصدري",
+                    body = "تطبيق سكينة مفتوح المصدر على GitHub. يمكنك مراجعة الكود أو الإبلاغ عن المشكلات ومتابعة الإصدارات الجديدة مباشرة من المستودع.",
                     linkLabel = "github.com/Sulaiman-Dawood/Sakinah",
                     linkUrl = repoUrl
                 )
             )
         } else {
             listOf(
-                SettingsInfoSection(
-                    heading = "Sakinah · v${BuildConfig.VERSION_NAME}",
+                SettingsInfoBlock(
+                    eyebrow = "Overview",
                     body = "An open-source Android app for daily Islamic utilities: accurate prayer times, the King Fahd Mushaf, Quran audio recitation, Athkar, Dua, Ruqyah, Qibla compass, nearby mosques, and home screen widgets. Free to use, with no ads or accounts."
                 ),
-                SettingsInfoSection(
-                    heading = "How It Works",
-                    body = "Prayer times and Qibla direction are calculated locally on your device using standard astronomical formulas. Athkar, Dua, Ruqyah, and the Tasbeeh counter work offline. Internet is only used when streaming recitations, loading Mushaf pages, searching cities, or looking up nearby mosques."
+                SettingsInfoBlock(
+                    eyebrow = "How It Works",
+                    body = "Prayer times and Qibla direction are calculated locally on your device using standard astronomical formulas. Athkar, Dua, Ruqyah, and the Tasbeeh counter work offline. Internet is only used when streaming or downloading recitations, Mushaf pages, Tafsir, city lookups, or nearby mosques."
                 ),
-                SettingsInfoSection(
-                    heading = "Source Code",
-                    body = "Sakinah is open source on GitHub. Review the code, report issues, or follow updates on the repository.",
+                SettingsInfoBlock(
+                    eyebrow = "Source Code",
+                    body = "Sakinah is open source on GitHub. Review the code, report issues, or follow new releases on the repository.",
                     linkLabel = "github.com/Sulaiman-Dawood/Sakinah",
                     linkUrl = repoUrl
                 )
+            )
+        },
+        extraBottomItem = {
+            SettingsActionButton(
+                text = if (isCheckingForUpdates) {
+                    if (isAr) "جارٍ التحقق من التحديثات…" else "Checking for Updates…"
+                } else {
+                    if (isAr) "التحقق من التحديثات" else "Check for Updates"
+                },
+                isPrimary = false,
+                enabled = !isCheckingForUpdates,
+                onClick = onCheckForUpdates
             )
         }
     )
@@ -1450,38 +1325,39 @@ private fun SettingsPrivacySubPage(
     onBack: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
-    SettingsInfoPageShell(
+    SettingsInfoDocumentSubPage(
         title = if (isAr) "سياسة الخصوصية" else "Privacy Policy",
+        subtitle = if (isAr) "خصوصيتك أولاً — بلا تتبع أو إعلانات" else "Privacy first — zero tracking or ads",
         isRaining = isRaining,
         onBack = onBack,
-        sections = if (isAr) {
+        blocks = if (isAr) {
             listOf(
-                SettingsInfoSection(
-                    heading = "البيانات المحفوظة على جهازك",
+                SettingsInfoBlock(
+                    eyebrow = "البيانات المحفوظة على جهازك",
                     body = "لا يتطلب تطبيق سكينة إنشاء حساب ولا يجمع أي بيانات شخصية. تُحفظ الإعدادات، والمحفوظات، وتقدم الختمة، وتنبيهات الصلاة محلياً على جهازك فقط. لا يحتوي التطبيق على إعلانات أو أدوات تحليل أو تتبع."
                 ),
-                SettingsInfoSection(
-                    heading = "الموقع الجغرافي",
+                SettingsInfoBlock(
+                    eyebrow = "الموقع الجغرافي",
                     body = "يُستخدم إذن الموقع فقط لحساب مواقيت الصلاة، وتحديد اتجاه القبلة، وإظهار المساجد القريبة، وحالة الطقس لخلفية السماء، مع إمكانية اختيار المدينة يدوياً من الإعدادات. لا يتم حفظ سجل لمواقعك على أي خادم."
                 ),
-                SettingsInfoSection(
-                    heading = "الاتصالات الشبكية",
-                    body = "تتصل بعض الميزات مباشرة بخدمات عامة عند استخدامها: OpenStreetMap و Overpass و Photon للبحث عن المدن والمساجد القريبة، و Open-Meteo لحالة الطقس، و Quran.com API لصفحات المصحف، و EveryAyah و Islamic Network للتلاوات الصوتية، دون إرسال أي معرّف شخصي."
+                SettingsInfoBlock(
+                    eyebrow = "الاتصالات الشبكية",
+                    body = "تتصل بعض الميزات مباشرة بخدمات عامة عند استخدامها: OpenStreetMap و Overpass و Photon للبحث عن المدن والمساجد القريبة، و Open-Meteo لحالة الطقس، و Quran.com API لصفحات المصحف، و EveryAyah للتلاوات الصوتية، دون إرسال أي معرّف شخصي."
                 )
             )
         } else {
             listOf(
-                SettingsInfoSection(
-                    heading = "Data Stored on Your Device",
+                SettingsInfoBlock(
+                    eyebrow = "Data Stored on Your Device",
                     body = "Sakinah does not require an account and does not collect personal information. Settings, bookmarks, Khatmah progress, and prayer alarm preferences are stored locally on your device only. There are no ads, analytics, or third-party tracking SDKs."
                 ),
-                SettingsInfoSection(
-                    heading = "Location",
+                SettingsInfoBlock(
+                    eyebrow = "Location",
                     body = "Location permission is used only to calculate prayer times, find the Qibla direction, locate nearby mosques, and fetch local weather for the sky background. You can also set your city manually in Settings. Coordinates are not logged or stored on any Sakinah server."
                 ),
-                SettingsInfoSection(
-                    heading = "Network Requests",
-                    body = "Some features connect directly to public APIs when used: OpenStreetMap / Overpass and Photon for city search and nearby mosques, Open-Meteo for sky weather, Quran.com API for Mushaf pages, and EveryAyah / Islamic Network for Quran audio. No user IDs or tracking tokens are sent with these requests."
+                SettingsInfoBlock(
+                    eyebrow = "Network Requests",
+                    body = "Some features connect directly to public APIs when used: OpenStreetMap / Overpass and Photon for city search and nearby mosques, Open-Meteo for sky weather, Quran.com API for Mushaf pages, and EveryAyah for Quran audio. No user IDs or tracking tokens are sent with these requests."
                 )
             )
         }
@@ -1495,46 +1371,47 @@ private fun SettingsSourcesSubPage(
     onBack: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
-    SettingsInfoPageShell(
+    SettingsInfoDocumentSubPage(
         title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
+        subtitle = if (isAr) "المحتوى الإسلامي والخدمات مفتوحة المصدر" else "Islamic sources & open-source attributions",
         isRaining = isRaining,
         onBack = onBack,
-        sections = if (isAr) {
+        blocks = if (isAr) {
             listOf(
-                SettingsInfoSection(
-                    heading = "القرآن الكريم والتلاوات",
-                    body = "صفحات ونصوص المصحف: مجمع الملك فهد لطباعة المصحف الشريف (QCF V1) عبر Quran.com API. التفسير: التفسير الميسر والمختصر. التلاوات الصوتية (٢٠ قارئاً برواية حفص): EveryAyah و Islamic Network."
+                SettingsInfoBlock(
+                    eyebrow = "القرآن الكريم والتلاوات",
+                    body = "صفحات ونصوص المصحف: مجمع الملك فهد لطباعة المصحف الشريف (QCF V1) عبر Quran.com API. التفسير: التفسير الميسّر والمختصر في التفسير. التلاوات الصوتية (٣٠ قارئاً مرتّلاً برواية حفص): EveryAyah."
                 ),
-                SettingsInfoSection(
-                    heading = "الأذكار والأدعية والرقية",
+                SettingsInfoBlock(
+                    eyebrow = "الأذكار والأدعية والرقية",
                     body = "نصوص من القرآن الكريم وصحيح البخاري وصحيح مسلم والسنن وحصن المسلم، بالاعتماد على قواعد بيانات مفتوحة (rn0x/Adhkar-json و fitrahive/dua-dhikr)."
                 ),
-                SettingsInfoSection(
-                    heading = "الخرائط والموقع والطقس",
+                SettingsInfoBlock(
+                    eyebrow = "الخرائط والموقع والطقس",
                     body = "بيانات المساجد القريبة والبحث عن المدن: مساهمو OpenStreetMap (رخصة ODbL) و Overpass API و Photon. بيانات الطقس: Open-Meteo."
                 ),
-                SettingsInfoSection(
-                    heading = "الأيقونات والخطوط",
-                    body = "الأيقونات: Lucide Icons (رخصة ISC). خط الواجهة: Inter (رخصة SIL Open Font License 1.1)."
+                SettingsInfoBlock(
+                    eyebrow = "الأيقونات والخطوط",
+                    body = "الأيقونات: Lucide Icons (رخصة ISC). خط الواجهة: IBM Plex Sans Arabic (رخصة SIL Open Font License 1.1). خطوط المصحف: مجمع الملك فهد لطباعة المصحف الشريف."
                 )
             )
         } else {
             listOf(
-                SettingsInfoSection(
-                    heading = "Quran & Audio",
-                    body = "Mushaf pages and verse text: King Fahd Glorious Quran Printing Complex (QCF V1) via Quran.com API. Tafsir: Al-Muyassar and Al-Mukhtasar. Audio recitations (20 Hafs reciters): EveryAyah and Islamic Network."
+                SettingsInfoBlock(
+                    eyebrow = "Quran & Audio",
+                    body = "Mushaf pages and verse text: King Fahd Glorious Quran Printing Complex (QCF V1) via Quran.com API. Tafsir: Al-Muyassar and Al-Mukhtasar. Audio recitations (30 Hafs Murattal reciters): EveryAyah."
                 ),
-                SettingsInfoSection(
-                    heading = "Athkar, Dua & Ruqyah",
+                SettingsInfoBlock(
+                    eyebrow = "Athkar, Dua & Ruqyah",
                     body = "Texts sourced from the Quran, Sahih al-Bukhari, Sahih Muslim, the Sunan collections, and Hisn al-Muslim, compiled using open datasets (rn0x/Adhkar-json and fitrahive/dua-dhikr)."
                 ),
-                SettingsInfoSection(
-                    heading = "Maps, Geolocation & Weather",
+                SettingsInfoBlock(
+                    eyebrow = "Maps, Geolocation & Weather",
                     body = "Nearby mosque listings and geocoding: OpenStreetMap contributors (ODbL), Overpass API, and Photon. Sky weather data: Open-Meteo."
                 ),
-                SettingsInfoSection(
-                    heading = "Icons & Fonts",
-                    body = "Icons: Lucide Icons (ISC License). UI font: Inter (SIL Open Font License 1.1)."
+                SettingsInfoBlock(
+                    eyebrow = "Icons & Fonts",
+                    body = "Icons: Lucide Icons (ISC License). UI font: IBM Plex Sans Arabic (SIL Open Font License 1.1). Mushaf fonts: King Fahd Glorious Quran Printing Complex."
                 )
             )
         }

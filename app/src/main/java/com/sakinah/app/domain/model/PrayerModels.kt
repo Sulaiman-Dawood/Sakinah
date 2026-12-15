@@ -361,7 +361,16 @@ data class AlarmPreferences(
     val salawatEnabled: Boolean = true,
     val shortAthkarEnabled: Boolean = true,
     val shortAthkarDailyCount: Int = 3,
-    val appUpdatesEnabled: Boolean = false
+    val appUpdatesEnabled: Boolean = false,
+    val silentDuringPrayerEnabled: Boolean = false,
+    val silentDurationMinutes: Int = 20,
+    val silentPrayers: Set<PrayerName> = setOf(
+        PrayerName.FAJR,
+        PrayerName.DHUHR,
+        PrayerName.ASR,
+        PrayerName.MAGHRIB,
+        PrayerName.ISHA
+    )
 ) {
     fun leadMinutesFor(prayer: PrayerName): Int = leadMinutes[prayer] ?: 0
 
@@ -415,6 +424,42 @@ data class ActivePrayerInfo(
     val daylightDurationMinutes: Long
 )
 
+data class IqamahDurations(
+    val fajr: Int = 20,
+    val dhuhr: Int = 15,
+    val asr: Int = 15,
+    val maghrib: Int = 10,
+    val isha: Int = 15
+) {
+    fun minutesFor(prayer: PrayerName): Int = when (prayer) {
+        PrayerName.FAJR -> fajr
+        PrayerName.SUNRISE -> 0
+        PrayerName.DHUHR -> dhuhr
+        PrayerName.ASR -> asr
+        PrayerName.MAGHRIB -> maghrib
+        PrayerName.ISHA -> isha
+    }
+
+    fun withMinutes(prayer: PrayerName, minutes: Int): IqamahDurations {
+        val clamped = minutes.coerceIn(0, 60)
+        return when (prayer) {
+            PrayerName.FAJR -> copy(fajr = clamped)
+            PrayerName.SUNRISE -> this
+            PrayerName.DHUHR -> copy(dhuhr = clamped)
+            PrayerName.ASR -> copy(asr = clamped)
+            PrayerName.MAGHRIB -> copy(maghrib = clamped)
+            PrayerName.ISHA -> copy(isha = clamped)
+        }
+    }
+}
+
+data class ActiveIqamahInfo(
+    val prayerName: PrayerName,
+    val adhanTime: ZonedDateTime,
+    val iqamahTime: ZonedDateTime,
+    val durationMinutes: Int
+)
+
 data class QiblaInfo(
     val bearingDegrees: Double,
     val distanceKm: Double
@@ -462,6 +507,18 @@ enum class WidgetStyle(
         if (language == AppLanguage.ARABIC) labelAr else labelEn
 }
 
+enum class TimeFormatPreference(
+    val labelEn: String,
+    val labelAr: String
+) {
+    SYSTEM_DEFAULT("System", "النظام"),
+    TWELVE_HOUR("12-Hour", "12 ساعة"),
+    TWENTY_FOUR_HOUR("24-Hour", "24 ساعة");
+
+    fun localizedLabel(language: AppLanguage): String =
+        if (language == AppLanguage.ARABIC) labelAr else labelEn
+}
+
 data class UserSettings(
     val selectedLocation: PrayerLocation,
     val savedLocations: List<PrayerLocation>,
@@ -472,6 +529,7 @@ data class UserSettings(
     val asrMethod: AsrMethod = AsrMethod.STANDARD,
     val highLatitudeRule: HighLatitudeRule = HighLatitudeRule.ANGLE_BASED,
     val daylightSavingEnabled: Boolean = false,
+    val timeFormatPreference: TimeFormatPreference = TimeFormatPreference.SYSTEM_DEFAULT,
     val use24HourFormat: Boolean = false,
     val showHijriDate: Boolean = true,
     val hijriDayOffset: Int = 0,
@@ -492,6 +550,8 @@ data class UserSettings(
     ),
     val alarmPreferences: AlarmPreferences = AlarmPreferences(),
     val widgetStyle: WidgetStyle = WidgetStyle.FROSTED_GLASS,
+    val iqamahTimerEnabled: Boolean = false,
+    val iqamahDurations: IqamahDurations = IqamahDurations(),
     val onboardingCompleted: Boolean = false,
     val persistentNotificationEnabled: Boolean = false
 )

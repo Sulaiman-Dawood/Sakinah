@@ -224,11 +224,6 @@ internal fun QuranRecitersScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = selectedReciter.styleLabel(lang),
-                                color = DimensionTokens.Ash,
-                                fontSize = 12.sp
-                            )
                         }
                     }
 
@@ -392,12 +387,6 @@ internal fun QuranRecitersScreen(
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = reciter.styleLabel(lang),
-                                        color = DimensionTokens.Ash,
-                                        fontSize = 12.sp
                                     )
                                 }
                                 if (isSelected) {
@@ -675,11 +664,6 @@ internal fun ReciterPickerSheet(
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = reciter.styleLabel(lang),
-                                color = DimensionTokens.Ash,
-                                fontSize = 12.sp
                             )
                         }
                         if (isSelected) {

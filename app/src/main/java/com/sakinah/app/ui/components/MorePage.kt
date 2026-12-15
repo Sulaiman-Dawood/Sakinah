@@ -80,6 +80,7 @@ enum class MoreSubPage {
     ROSARY,
     NEARBY_MOSQUES,
     EVENTS,
+    TAFSIR,
     WIDGETS
 }
 
@@ -238,6 +239,14 @@ fun MorePage(
                 )
             }
 
+            MoreSubPage.TAFSIR -> {
+                TafsirStandalonePage(
+                    settings = settings,
+                    isRaining = isRaining,
+                    onBack = ::handleSubPageBack
+                )
+            }
+
             MoreSubPage.WIDGETS -> {
                 HomeWidgetsSettingsSubPage(
                     settings = settings,
@@ -268,6 +277,7 @@ fun MorePage(
                     onOpenRosary = { activeSubPage = MoreSubPage.ROSARY },
                     onOpenNearbyMosques = { activeSubPage = MoreSubPage.NEARBY_MOSQUES },
                     onOpenEvents = { activeSubPage = MoreSubPage.EVENTS },
+                    onOpenTafsir = { activeSubPage = MoreSubPage.TAFSIR },
                     onOpenWidgets = { activeSubPage = MoreSubPage.WIDGETS }
                 )
             }
@@ -290,6 +300,7 @@ private fun MoreHubPage(
     onOpenRosary: () -> Unit,
     onOpenNearbyMosques: () -> Unit,
     onOpenEvents: () -> Unit,
+    onOpenTafsir: () -> Unit,
     onOpenWidgets: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
@@ -414,6 +425,66 @@ private fun MoreHubPage(
             }
         }
 
+        // Full-width Tafsir standalone entry card
+        item(key = "more_tafsir_card") {
+            SakinahGlassCard(
+                isRaining = isRaining,
+                onClick = onOpenTafsir,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val badgeShape = RoundedCornerShape(12.dp)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(badgeShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, DimensionTokens.HairlineBorder, badgeShape)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = SakinahIcons.BookOpenText),
+                            contentDescription = null,
+                            tint = DimensionTokens.SnowWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isAr) "التفسير" else "Tafsir",
+                            color = DimensionTokens.SnowWhite,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isAr) {
+                                "الميسّر · المختصر · ابن كثير · السعدي · الطبري"
+                            } else {
+                                "Al-Muyassar · Al-Mukhtasar · Ibn Kathir · Al-Sa'di · Al-Tabari"
+                            },
+                            color = DimensionTokens.Ash,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(id = SakinahIcons.CaretRight),
+                        contentDescription = null,
+                        tint = DimensionTokens.Ash,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
         // Full-width Home Screen Widgets entry card
         item(key = "more_widgets_card") {
             SakinahGlassCard(
@@ -488,14 +559,12 @@ private fun MoreGridCard(
     SakinahGlassCard(
         isRaining = isRaining,
         onClick = onClick,
-        modifier = modifier
+        modifier = modifier.height(156.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            modifier = Modifier.fillMaxSize()
         ) {
             val badgeShape = RoundedCornerShape(12.dp)
             Box(

@@ -62,6 +62,7 @@ fun RealisticSkyBackground(
     scrollParallaxProvider: (() -> Float)? = null,
     scrimAlpha: Float = 0.08f,
     timeOverride: Float? = null,
+    animate: Boolean = true,
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val effectiveMoment = remember(skyMoment, timeOverride) {
@@ -74,27 +75,28 @@ fun RealisticSkyBackground(
     val skyTimeState = remember { mutableFloatStateOf(0f) }
     val rainTimeState = remember { mutableFloatStateOf(0f) }
 
-    // Calm ~8 FPS ticker for slow-drifting clouds, beams, and star twinkle (zero 60Hz idle wakeups)
-    LaunchedEffect(lifecycleOwner) {
+    // Calm ~2.5 FPS ticker for slow-drifting clouds when animating (paused on non-Home tabs to free Mali-G52 GPU)
+    LaunchedEffect(lifecycleOwner, animate) {
+        if (!animate) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var lastMs = SystemClock.uptimeMillis()
             while (true) {
-                delay(125L)
+                delay(400L)
                 val nowMs = SystemClock.uptimeMillis()
-                val dt = ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.25f)
+                val dt = ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.5f)
                 lastMs = nowMs
                 skyTimeState.floatValue = (skyTimeState.floatValue + dt) % 100_000f
             }
         }
     }
 
-    // Separate ~30 FPS ticker active ONLY while raining (drives lightweight native Canvas rain streaks)
-    LaunchedEffect(lifecycleOwner, isRaining) {
-        if (!isRaining) return@LaunchedEffect
+    // Separate ~24 FPS ticker active ONLY while raining and animating
+    LaunchedEffect(lifecycleOwner, isRaining, animate) {
+        if (!isRaining || !animate) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var lastMs = SystemClock.uptimeMillis()
             while (true) {
-                delay(33L)
+                delay(42L)
                 val nowMs = SystemClock.uptimeMillis()
                 val dt = ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)
                 lastMs = nowMs
@@ -200,7 +202,7 @@ private fun AgslSkyLayer(
         val widthPx = constraints.maxWidth.coerceAtLeast(1)
         val heightPx = constraints.maxHeight.coerceAtLeast(1)
         val shortEdgePx = minOf(widthPx, heightPx).toFloat()
-        val downscale = (shortEdgePx / 220f).coerceIn(2.0f, 5.0f)
+        val downscale = (shortEdgePx / 135f).coerceIn(2.5f, 6.5f)
         val renderW = (widthPx / downscale).coerceAtLeast(64f)
         val renderH = (heightPx / downscale).coerceAtLeast(64f)
         val renderWDp = with(density) { renderW.toDp() }

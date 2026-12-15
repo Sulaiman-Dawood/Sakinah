@@ -32,6 +32,8 @@ object DimensionTokens {
     // Translucent glass panels layered over the live sky: crisp Void Canvas veil + subtle 8% #D4D4D4 frost
     val GlassCardBase = Color(0x8C0A0A0A)
     val GlassCardFrosted = FrostedGlassTint.copy(alpha = 0.08f)
+    // Pre-composited single-pass blend of GlassCardBase + GlassCardFrosted (50% less GPU overdraw)
+    val GlassCardComposite = Color(0x95252525)
     val FloatingNavSurface = Color(0xCC161616)
     val HairlineBorder = Hairline.copy(alpha = 0.22f)
     val HairlineDivider = Hairline.copy(alpha = 0.14f)

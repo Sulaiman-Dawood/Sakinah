@@ -179,47 +179,15 @@ fun AlarmsPage(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(top = 22.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Top bar: Back + Title
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-            ) {
-                if (onBack != null) {
-                    val backShape = RoundedCornerShape(DimensionTokens.RadiusPill)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(backShape)
-                            .background(DimensionTokens.Graphite.copy(alpha = 0.55f))
-                            .border(1.dp, DimensionTokens.HairlineBorder, backShape)
-                            .clickable(onClick = onBack)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = SakinahIcons.CaretLeft),
-                            contentDescription = null,
-                            tint = DimensionTokens.SnowWhite,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = strings.notificationsTitle,
-                    color = DimensionTokens.SnowWhite,
-                    fontFamily = InterDisplayFontFamily,
-                    fontSize = 34.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.sp,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            // Unified Sub-Page Header
+            SettingsSubPageHeader(
+                title = strings.notificationsTitle,
+                subtitle = if (isAr) "الأذان، الإشعار الدائم والصامت أثناء الصلاة" else "Adhan, live bar & silent during prayer",
+                onBack = onBack
+            )
 
             // Paused banner card (matching top of Screenshot 2 when notifications are off)
             if (!masterOn) {
@@ -445,6 +413,103 @@ fun AlarmsPage(
                 )
             }
 
+            // Section 1B: Silent During Prayer (Do Not Disturb automation)
+            val dndPolicyGranted = remember(permissionRefreshTrigger) {
+                val nm = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                nm?.isNotificationPolicyAccessGranted == true
+            }
+            SettingsGroupCard(
+                title = if (isAr) "الصامت أثناء الصلاة" else "Silent During Prayer",
+                footer = if (prefs.silentDuringPrayerEnabled) {
+                    if (isAr) {
+                        "تستخدم الميزة مواقيت الصلاة والتعديلات أعلاه. يتحكم Android في المكالمات والمنبهات والاستثناءات المسموحة؛ وقد يُكتم صوت تنبيهات الأذان أيضاً. تبقى أوضاع عدم الإزعاج الأخرى وإعدادات الصامت سارية."
+                    } else {
+                        "Uses your prayer times and adjustments above. Android controls allowed calls, alarms, and exceptions; Adhan alerts may also be muted. Your previous Do Not Disturb state is restored automatically afterward."
+                    }
+                } else null,
+                isRaining = isRaining
+            ) {
+                SettingsSwitchRow(
+                    title = if (isAr) "تفعيل الصامت أثناء الصلاة" else "Enable Silent During Prayer",
+                    subtitle = if (isAr) {
+                        "تفعيل عدم الإزعاج عند أذان الصلوات المختارة، للمدة التي تحددها."
+                    } else {
+                        "Turns on Do Not Disturb at Adhan for selected prayers, for your chosen duration."
+                    },
+                    checked = prefs.silentDuringPrayerEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdateAlarmPreferences { it.copy(silentDuringPrayerEnabled = enabled) }
+                    }
+                )
+
+                AnimatedVisibility(visible = prefs.silentDuringPrayerEnabled) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRowDivider()
+                        SettingsStatusActionRow(
+                            title = if (isAr) "السماح بالوصول إلى عدم الإزعاج" else "Allow Do Not Disturb Access",
+                            actionLabel = if (dndPolicyGranted) {
+                                if (isAr) "مفعّل ✓" else "Allowed ✓"
+                            } else {
+                                if (isAr) "سماح" else "Allow"
+                            },
+                            isGrantedOrActive = dndPolicyGranted,
+                            onClick = {
+                                runCatching {
+                                    val intent = android.content.Intent(
+                                        android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
+                                    ).apply {
+                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                }
+                            }
+                        )
+
+                        SettingsRowDivider()
+                        val durationMins = prefs.silentDurationMinutes.coerceIn(5, 60)
+                        SettingsStepperRow(
+                            title = if (isAr) "مدة الصامت بعد الأذان" else "Silent Duration After Adhan",
+                            valueText = if (isAr) "${dig(durationMins.toString())} د" else "${dig(durationMins.toString())} min",
+                            isModified = durationMins != 20,
+                            canDecrement = durationMins > 5,
+                            canIncrement = durationMins < 60,
+                            onDecrement = {
+                                onUpdateAlarmPreferences {
+                                    it.copy(silentDurationMinutes = (durationMins - 5).coerceAtLeast(5))
+                                }
+                            },
+                            onIncrement = {
+                                onUpdateAlarmPreferences {
+                                    it.copy(silentDurationMinutes = (durationMins + 5).coerceAtMost(60))
+                                }
+                            }
+                        )
+
+                        val silentTargets = listOf(
+                            PrayerName.FAJR,
+                            PrayerName.DHUHR,
+                            PrayerName.ASR,
+                            PrayerName.MAGHRIB,
+                            PrayerName.ISHA
+                        )
+                        silentTargets.forEach { prayer ->
+                            SettingsRowDivider()
+                            val checked = prefs.silentPrayers.contains(prayer)
+                            SettingsSwitchRow(
+                                title = prayer.localizedName(lang),
+                                checked = checked,
+                                onCheckedChange = { isOn ->
+                                    onUpdateAlarmPreferences { cur ->
+                                        val next = if (isOn) cur.silentPrayers + prayer else cur.silentPrayers - prayer
+                                        cur.copy(silentPrayers = next)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             // Section 2: Quran (Khatmah, Al-Kahf, Al-Mulk, Al-Baqarah)
             NotificationSectionGroup(title = strings.secQuran, isRaining = isRaining) {
                 val khatmahStatus = when {
@@ -661,23 +726,8 @@ private fun NotificationSectionGroup(
     isRaining: Boolean,
     content: @Composable () -> Unit
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = title,
-            color = DimensionTokens.Ash,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.sp,
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
-        SakinahGlassCard(isRaining = isRaining) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                content()
-            }
-        }
+    SettingsGroupCard(title = title, isRaining = isRaining) {
+        content()
     }
 }
 
@@ -689,42 +739,13 @@ private fun NotificationItemRow(
     active: Boolean,
     onClick: () -> Unit
 ) {
-    val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp)
-    ) {
-        AlarmIconBadge(iconRes = iconRes, active = active)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = DimensionTokens.SnowWhite,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = if (active) DimensionTokens.Bone.copy(alpha = 0.80f) else DimensionTokens.Ash,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = tnumStyle
-            )
-        }
-        Icon(
-            painter = painterResource(id = SakinahIcons.CaretRight),
-            contentDescription = null,
-            tint = DimensionTokens.Ash,
-            modifier = Modifier.size(16.dp)
-        )
-    }
+    SettingsNavItem(
+        iconRes = iconRes,
+        title = title,
+        subtitle = subtitle,
+        emphasizedIcon = active,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -732,26 +753,7 @@ private fun AlarmIconBadge(
     @DrawableRes iconRes: Int,
     active: Boolean
 ) {
-    val shape = RoundedCornerShape(11.dp)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(38.dp)
-            .clip(shape)
-            .background(if (active) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f))
-            .border(
-                width = 1.dp,
-                color = if (active) DimensionTokens.HairlineStrong else DimensionTokens.HairlineDivider,
-                shape = shape
-            )
-    ) {
-        Icon(
-            painter = painterResource(id = iconRes),
-            contentDescription = null,
-            tint = if (active) DimensionTokens.SnowWhite else DimensionTokens.Ash,
-            modifier = Modifier.size(18.dp)
-        )
-    }
+    SettingsIconBadge(iconRes = iconRes, emphasized = active)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

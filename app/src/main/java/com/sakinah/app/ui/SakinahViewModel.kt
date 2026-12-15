@@ -300,6 +300,7 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
 
         // Reschedule all prayer & Sunnah alarms, sync persistent notification, and refresh widgets
         viewModelScope.launch {
+            var lastLocalizedKey: String? = null
             settingsRepository.settingsFlow.collect { settings ->
                 _settingsLoaded.value = true
                 PrayerNotificationScheduler.scheduleForSettings(getApplication(), settings)
@@ -308,6 +309,24 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
                     settings.persistentNotificationEnabled
                 )
                 com.sakinah.app.widget.SakinahWidgetUpdater.updateAllWidgetsAsync(getApplication())
+
+                val loc = settings.selectedLocation
+                val isRealLocation = !loc.name.equals("Set Location", ignoreCase = true) &&
+                    !loc.name.equals("Current Location", ignoreCase = true) &&
+                    !(loc.latitude == 0.0 && loc.longitude == 0.0)
+                val locKey = "${loc.latitude}:${loc.longitude}:${settings.language.name}"
+                if (isRealLocation &&
+                    lastLocalizedKey != locKey &&
+                    !locationProvider.matchesLanguageScript(loc.name, settings.language)
+                ) {
+                    lastLocalizedKey = locKey
+                    launch {
+                        val localized = locationProvider.localizeLocationName(loc, settings.language)
+                        if (localized.name != loc.name || localized.country != loc.country) {
+                            settingsRepository.selectLocation(localized, autoRecommendMethod = false)
+                        }
+                    }
+                }
             }
         }
     }
@@ -459,7 +478,19 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setLanguage(language: com.sakinah.app.domain.model.AppLanguage) {
-        viewModelScope.launch { settingsRepository.setLanguage(language) }
+        viewModelScope.launch {
+            settingsRepository.setLanguage(language)
+            val currentLoc = uiState.value.settings.selectedLocation
+            val isRealLocation = !currentLoc.name.equals("Set Location", ignoreCase = true) &&
+                !currentLoc.name.equals("Current Location", ignoreCase = true)
+            if (isRealLocation && !locationProvider.matchesLanguageScript(currentLoc.name, language)) {
+                val localized = locationProvider.localizeLocationName(currentLoc, language)
+                if (localized.name != currentLoc.name || localized.country != currentLoc.country) {
+                    settingsRepository.selectLocation(localized, autoRecommendMethod = false)
+                }
+            }
+            com.sakinah.app.widget.SakinahWidgetUpdater.updateAllWidgetsAsync(getApplication())
+        }
     }
 
     fun setShowTomorrowPrayers(enabled: Boolean) {
@@ -563,6 +594,27 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             com.sakinah.app.widget.SakinahWidgetUpdater.clearPerWidgetOverrides(getApplication())
             settingsRepository.setWidgetStyle(style)
+            com.sakinah.app.widget.SakinahWidgetUpdater.updateAllWidgetsAsync(getApplication())
+        }
+    }
+
+    fun setTimeFormatPreference(preference: com.sakinah.app.domain.model.TimeFormatPreference) {
+        viewModelScope.launch {
+            settingsRepository.setTimeFormatPreference(preference)
+            com.sakinah.app.widget.SakinahWidgetUpdater.updateAllWidgetsAsync(getApplication())
+        }
+    }
+
+    fun setIqamahTimerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setIqamahTimerEnabled(enabled)
+            com.sakinah.app.widget.SakinahWidgetUpdater.updateAllWidgetsAsync(getApplication())
+        }
+    }
+
+    fun updateIqamahDuration(prayer: PrayerName, minutes: Int) {
+        viewModelScope.launch {
+            settingsRepository.updateIqamahDuration(prayer, minutes)
             com.sakinah.app.widget.SakinahWidgetUpdater.updateAllWidgetsAsync(getApplication())
         }
     }

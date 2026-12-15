@@ -3,6 +3,9 @@ package com.sakinah.app.data.location
 import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.domain.model.PrayerLocation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,7 +71,7 @@ object NearbyMosquesRepository {
 
             val sorted = results
                 .distinctBy {
-                    it.nameEn.lowercase(Locale.US) to String.format(Locale.US, "%.3f", it.latitude)
+                    it.nameEn.lowercase(Locale.US) to String.format(Locale.US, "%.4f,%.4f", it.latitude, it.longitude)
                 }
                 .sortedBy { it.distanceKm }
                 .take(25)
@@ -79,49 +82,79 @@ object NearbyMosquesRepository {
         }
     }
 
-    private fun queryOverpassMirrors(
+    private suspend fun queryOverpassMirrors(
         location: PrayerLocation,
         latStr: String,
         lonStr: String
     ): List<NearbyMosque>? {
+        // Fast indexed-only Overpass query (no regex) across a 2.5 km radius, racing all mirrors in parallel.
+        val near = raceOverpassMirrors(location, latStr, lonStr, radiusMeters = 2500, limit = 250)
+        if (near != null && near.isNotEmpty()) {
+            return near
+        }
+        // Only widen to 6 km if 2.5 km returned zero mosques (e.g. rural area)
+        return raceOverpassMirrors(location, latStr, lonStr, radiusMeters = 6000, limit = 150)
+    }
+
+    private suspend fun raceOverpassMirrors(
+        location: PrayerLocation,
+        latStr: String,
+        lonStr: String,
+        radiusMeters: Int,
+        limit: Int
+    ): List<NearbyMosque>? = coroutineScope {
         val query = """
-            [out:json][timeout:15];
+            [out:json][timeout:8];
             (
-              nwr["amenity"="place_of_worship"]["religion"="muslim"](around:4500,$latStr,$lonStr);
-              nwr["building"="mosque"](around:4500,$latStr,$lonStr);
+              nwr["amenity"="place_of_worship"]["religion"="muslim"](around:$radiusMeters,$latStr,$lonStr);
+              nwr["building"="mosque"](around:$radiusMeters,$latStr,$lonStr);
             );
-            out center 40;
+            out center $limit;
         """.trimIndent()
 
-        for (mirror in OVERPASS_MIRRORS) {
-            val parsed = runCatching {
-                val url = URL(mirror)
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 9_000
-                    readTimeout = 15_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                    setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "Sakinah-Android/0.0.2 (https://github.com/Sulaiman-Dawood/Sakinah)")
-                }
-                val raw = try {
-                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                        writer.write("data=" + URLEncoder.encode(query, "UTF-8"))
+        val channel = Channel<List<NearbyMosque>?>(OVERPASS_MIRRORS.size)
+        val jobs = OVERPASS_MIRRORS.map { mirror ->
+            launch(Dispatchers.IO) {
+                val parsed = runCatching {
+                    val url = URL(mirror)
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 6_000
+                        readTimeout = 8_000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("User-Agent", "Sakinah-Android/0.0.4 (https://github.com/Sulaiman-Dawood/Sakinah)")
                     }
-                    if (conn.responseCode !in 200..299) {
-                        throw IllegalStateException("Overpass HTTP ${conn.responseCode}")
+                    val raw = try {
+                        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                            writer.write("data=" + URLEncoder.encode(query, "UTF-8"))
+                        }
+                        if (conn.responseCode !in 200..299) {
+                            throw IllegalStateException("Overpass HTTP ${conn.responseCode}")
+                        }
+                        conn.inputStream.bufferedReader().use { it.readText() }
+                    } finally {
+                        conn.disconnect()
                     }
-                    conn.inputStream.bufferedReader().use { it.readText() }
-                } finally {
-                    conn.disconnect()
-                }
-                parseOverpassJson(raw, location)
-            }.getOrNull()
-
-            if (parsed != null) return parsed
+                    parseOverpassJson(raw, location)
+                }.getOrNull()
+                channel.trySend(parsed)
+            }
         }
-        return null
+
+        var winner: List<NearbyMosque>? = null
+        repeat(OVERPASS_MIRRORS.size) {
+            val res = channel.receive()
+            if (res != null && (winner == null || (winner!!.isEmpty() && res.isNotEmpty()))) {
+                winner = res
+                if (res.isNotEmpty()) {
+                    jobs.forEach { it.cancel() }
+                    return@coroutineScope winner
+                }
+            }
+        }
+        winner
     }
 
     private fun parseOverpassJson(raw: String, location: PrayerLocation): List<NearbyMosque> {
@@ -165,54 +198,58 @@ object NearbyMosquesRepository {
     }
 
     private fun queryNominatimFallback(location: PrayerLocation): List<NearbyMosque> {
-        val deltaLat = 0.045 // ~5 km
-        val deltaLon = 0.055
+        val deltaLat = 0.030 // ~3.3 km
+        val deltaLon = 0.035
         val left = String.format(Locale.US, "%.5f", location.longitude - deltaLon)
         val right = String.format(Locale.US, "%.5f", location.longitude + deltaLon)
         val top = String.format(Locale.US, "%.5f", location.latitude + deltaLat)
         val bottom = String.format(Locale.US, "%.5f", location.latitude - deltaLat)
 
-        val endpoint = "https://nominatim.openstreetmap.org/search" +
-            "?format=jsonv2&q=mosque&bounded=1&viewbox=$left,$top,$right,$bottom&limit=25&addressdetails=1"
-        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 9_000
-            readTimeout = 12_000
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Sakinah-Android/0.0.2 (https://github.com/Sulaiman-Dawood/Sakinah)")
-        }
-        val raw = try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("Nominatim HTTP ${conn.responseCode}")
-            }
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
+        val queries = listOf("مسجد", "mosque")
+        val combined = mutableListOf<NearbyMosque>()
+        for (q in queries) {
+            val encodedQ = URLEncoder.encode(q, "UTF-8")
+            val endpoint = "https://nominatim.openstreetmap.org/search" +
+                "?format=jsonv2&q=$encodedQ&bounded=1&viewbox=$left,$top,$right,$bottom&limit=25&addressdetails=1"
+            runCatching {
+                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 7_000
+                    readTimeout = 9_000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "Sakinah-Android/0.0.4 (https://github.com/Sulaiman-Dawood/Sakinah)")
+                }
+                val raw = try {
+                    if (conn.responseCode !in 200..299) return@runCatching
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    conn.disconnect()
+                }
 
-        val arr = JSONArray(raw)
-        val parsed = mutableListOf<NearbyMosque>()
-        for (i in 0 until arr.length()) {
-            val item = arr.optJSONObject(i) ?: continue
-            val lat = item.optString("lat").toDoubleOrNull() ?: continue
-            val lon = item.optString("lon").toDoubleOrNull() ?: continue
-            val name = item.optString("name").trim()
-                .ifBlank { item.optString("display_name").substringBefore(",").trim() }
-            if (name.isBlank()) continue
-            val displayAddr = item.optString("display_name").substringAfter(",", "").trim()
-            val dist = haversineKm(location.latitude, location.longitude, lat, lon)
-            if (dist > 15.0) continue
-            parsed += NearbyMosque(
-                id = "nom_${item.optLong("place_id", i.toLong())}",
-                nameEn = name,
-                nameAr = name,
-                address = displayAddr.ifBlank { location.name },
-                latitude = lat,
-                longitude = lon,
-                distanceKm = dist
-            )
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val lat = item.optString("lat").toDoubleOrNull() ?: continue
+                    val lon = item.optString("lon").toDoubleOrNull() ?: continue
+                    val name = item.optString("name").trim()
+                        .ifBlank { item.optString("display_name").substringBefore(",").trim() }
+                    if (name.isBlank()) continue
+                    val displayAddr = item.optString("display_name").substringAfter(",", "").trim()
+                    val dist = haversineKm(location.latitude, location.longitude, lat, lon)
+                    if (dist > 15.0) continue
+                    combined += NearbyMosque(
+                        id = "nom_${item.optLong("place_id", i.toLong())}",
+                        nameEn = name,
+                        nameAr = name,
+                        address = displayAddr.ifBlank { location.name },
+                        latitude = lat,
+                        longitude = lon,
+                        distanceKm = dist
+                    )
+                }
+            }
         }
-        return parsed
+        return combined
     }
 
     private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

@@ -34,9 +34,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,13 +50,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sakinah.app.data.notification.PersistentPrayerService
+import com.sakinah.app.data.quran.MushafFontCache
 import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * First-launch Welcome & Permissions onboarding flow layered over Sakinah's living sky.
@@ -72,11 +88,127 @@ fun WelcomeOnboardingScreen(
     onFinish: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isAr = language == AppLanguage.ARABIC
     var step by remember { mutableIntStateOf(0) }
 
+    // Step 2: Recommended offline downloads state
+    var mushafDone by remember { mutableStateOf(false) }
+    var arTafsirDone by remember { mutableStateOf(false) }
+    var enTafsirDone by remember { mutableStateOf(false) }
+    var activeDownloadId by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var refreshAssetsKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(step, refreshAssetsKey) {
+        if (step == 2) {
+            withContext(Dispatchers.IO) {
+                val app = context.applicationContext
+                var pages = 0
+                for (p in 1..604) {
+                    if (MushafFontCache.isPageAvailableOffline(app, p)) pages++
+                }
+                val tafsirDir = File(app.cacheDir, "sakinah_tafsir_cache")
+                val tafsirFiles = tafsirDir.listFiles().orEmpty()
+                val arCount = tafsirFiles.count { it.name.startsWith("ar_muyassar_") }
+                val enCount = tafsirFiles.count { it.name.startsWith("en_mokhtasar_") }
+                withContext(Dispatchers.Main) {
+                    mushafDone = pages >= 604
+                    arTafsirDone = arCount >= 6000
+                    enTafsirDone = enCount >= 5500
+                }
+            }
+        }
+    }
+
+    suspend fun downloadMushafFontsSuspend(): Boolean {
+        val missing = withContext(Dispatchers.IO) {
+            (1..604).filter { !MushafFontCache.isPageAvailableOffline(context, it) }
+        }
+        var completed = 604 - missing.size
+        downloadProgress = (completed / 604f).coerceIn(0f, 1f)
+        for (batch in missing.chunked(6)) {
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return false
+            coroutineScope {
+                batch.map { page ->
+                    async(Dispatchers.IO) {
+                        MushafFontCache.loadOrDownload(context, page) != null
+                    }
+                }.awaitAll()
+            }
+            completed += batch.size
+            downloadProgress = (completed / 604f).coerceIn(0f, 1f)
+        }
+        return withContext(Dispatchers.IO) {
+            (1..604).all { MushafFontCache.isPageAvailableOffline(context, it) }
+        }
+    }
+
+    fun startSingleDownload(id: String) {
+        if (activeDownloadId != null) return
+        activeDownloadId = id
+        downloadProgress = 0.02f
+        downloadError = null
+        downloadJob = scope.launch {
+            val ok = when (id) {
+                "mushaf_fonts" -> downloadMushafFontsSuspend()
+                "ar_tafsir" -> downloadArabicTafsirAll(context) { downloadProgress = it }
+                "en_tafsir" -> downloadEnglishTafsirAll(context) { downloadProgress = it }
+                else -> false
+            }
+            activeDownloadId = null
+            downloadJob = null
+            if (!ok) {
+                downloadError = if (isAr) "تعذّر التنزيل، تحقق من الاتصال بالإنترنت" else "Download failed, check your connection"
+            }
+            refreshAssetsKey += 1
+        }
+    }
+
+    fun startDownloadAllRecommended() {
+        if (activeDownloadId != null) return
+        downloadError = null
+        downloadJob = scope.launch {
+            var allOk = true
+            if (!mushafDone && isActive) {
+                activeDownloadId = "mushaf_fonts"
+                downloadProgress = 0.02f
+                if (!downloadMushafFontsSuspend()) allOk = false
+                refreshAssetsKey += 1
+            }
+            if (!arTafsirDone && isActive) {
+                activeDownloadId = "ar_tafsir"
+                downloadProgress = 0.05f
+                if (!downloadArabicTafsirAll(context) { downloadProgress = it }) allOk = false
+                refreshAssetsKey += 1
+            }
+            if (!enTafsirDone && isActive) {
+                activeDownloadId = "en_tafsir"
+                downloadProgress = 0.02f
+                if (!downloadEnglishTafsirAll(context) { downloadProgress = it }) allOk = false
+                refreshAssetsKey += 1
+            }
+            activeDownloadId = null
+            downloadJob = null
+            if (!allOk) {
+                downloadError = if (isAr) "تعذّر تنزيل بعض الموارد، تحقق من الاتصال" else "Some downloads failed, check your connection"
+            }
+            refreshAssetsKey += 1
+        }
+    }
+
+    fun cancelActiveDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        activeDownloadId = null
+        downloadProgress = 0f
+        refreshAssetsKey += 1
+    }
+
     androidx.activity.compose.BackHandler(enabled = step > 0) {
-        step = 0
+        step = (step - 1).coerceAtLeast(0)
     }
 
     val hasLocation = remember(permissionRefreshTrigger) {
@@ -127,7 +259,7 @@ fun WelcomeOnboardingScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (0..1).forEach { idx ->
+                (0..2).forEach { idx ->
                     Box(
                         modifier = Modifier
                             .height(5.dp)
@@ -243,7 +375,7 @@ fun WelcomeOnboardingScreen(
                         WelcomeFeatureRow(
                             iconRes = SakinahIcons.BookOpenText,
                             title = if (isAr) "المصحف الشريف والقراء" else "King Fahd Mushaf & Reciters",
-                            subtitle = if (isAr) "قراءة مريحة، تفسير، وتلاوة ٢٠ قارئاً" else "Clean Mushaf pages, Tafsir & 20 reciters"
+                            subtitle = if (isAr) "قراءة مريحة، تفسير، وتلاوة ٣٠ قارئاً" else "Clean Mushaf pages, Tafsir & 30 reciters"
                         )
                         HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
                         WelcomeFeatureRow(
@@ -253,7 +385,7 @@ fun WelcomeOnboardingScreen(
                         )
                     }
                 }
-            } else {
+            } else if (currentStep == 1) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier
@@ -331,6 +463,117 @@ fun WelcomeOnboardingScreen(
                         )
                     }
                 }
+            } else {
+                val allRecommendedDone = mushafDone && arTafsirDone && enTafsirDone
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 20.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (isAr) "الموارد الموصى بتحميلها" else "Recommended Downloads",
+                            color = DimensionTokens.SnowWhite,
+                            fontFamily = InterDisplayFontFamily,
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.sp
+                        )
+                        Text(
+                            text = if (isAr) {
+                                "ننصح بتنزيل خطوط المصحف والتفاسير الآن للاستمتاع بقراءة القرآن والتفسير دون إنترنت."
+                            } else {
+                                "We recommend downloading Mushaf fonts and Tafsir now for fast, complete offline reading."
+                            },
+                            color = DimensionTokens.Ash,
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+
+                    if (downloadError != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = downloadError.orEmpty(),
+                                color = DimensionTokens.SnowWhite,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    SakinahGlassCard(isRaining = isRaining) {
+                        WelcomeAssetRow(
+                            title = if (isAr) "خطوط المصحف" else "Mushaf Fonts",
+                            subtitle = if (isAr) "52.0 م.ب · جميع صفحات المصحف" else "52.0 MB · All 604 Mushaf pages",
+                            isDownloaded = mushafDone,
+                            isDownloading = activeDownloadId == "mushaf_fonts",
+                            progress = if (activeDownloadId == "mushaf_fonts") downloadProgress else 0f,
+                            anyDownloading = activeDownloadId != null,
+                            isAr = isAr,
+                            onDownload = { startSingleDownload("mushaf_fonts") },
+                            onCancel = ::cancelActiveDownload
+                        )
+                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                        WelcomeAssetRow(
+                            title = if (isAr) "التفسير الميسّر" else "Tafsir Al-Muyassar",
+                            subtitle = if (isAr) "2.4 م.ب · تفسير كامل للقرآن بدون إنترنت" else "2.4 MB · Complete offline Arabic Tafsir",
+                            isDownloaded = arTafsirDone,
+                            isDownloading = activeDownloadId == "ar_tafsir",
+                            progress = if (activeDownloadId == "ar_tafsir") downloadProgress else 0f,
+                            anyDownloading = activeDownloadId != null,
+                            isAr = isAr,
+                            onDownload = { startSingleDownload("ar_tafsir") },
+                            onCancel = ::cancelActiveDownload
+                        )
+                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                        WelcomeAssetRow(
+                            title = if (isAr) "المختصر في التفسير" else "Al-Mukhtasar Tafsir",
+                            subtitle = if (isAr) "2.8 م.ب · تفسير مختصر كامل بالإنجليزية" else "2.8 MB · Complete offline English Tafsir",
+                            isDownloaded = enTafsirDone,
+                            isDownloading = activeDownloadId == "en_tafsir",
+                            progress = if (activeDownloadId == "en_tafsir") downloadProgress else 0f,
+                            anyDownloading = activeDownloadId != null,
+                            isAr = isAr,
+                            onDownload = { startSingleDownload("en_tafsir") },
+                            onCancel = ::cancelActiveDownload
+                        )
+                    }
+
+                    if (!allRecommendedDone) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(pillShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
+                                .clickable(enabled = activeDownloadId == null) { startDownloadAllRecommended() }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = if (activeDownloadId != null) {
+                                    val pct = (downloadProgress * 100f).roundToInt().coerceIn(0, 100)
+                                    if (isAr) "جاري التنزيل... $pct%" else "Downloading... $pct%"
+                                } else {
+                                    if (isAr) "تنزيل الموارد الموصى بها (~57 م.ب)" else "Download All Recommended (~57 MB)"
+                                },
+                                color = DimensionTokens.SnowWhite,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -347,15 +590,22 @@ fun WelcomeOnboardingScreen(
                     .clip(pillShape)
                     .background(DimensionTokens.SnowWhite)
                     .clickable {
-                        if (step == 0) step = 1 else onFinish()
+                        when (step) {
+                            0 -> step = 1
+                            1 -> step = 2
+                            else -> {
+                                cancelActiveDownload()
+                                onFinish()
+                            }
+                        }
                     }
                     .padding(vertical = 15.dp)
             ) {
                 Text(
-                    text = if (step == 0) {
-                        if (isAr) "ابدأ الآن" else "Get Started"
-                    } else {
-                        if (isAr) "المتابعة إلى سكينة" else "Continue to Sakinah"
+                    text = when (step) {
+                        0 -> if (isAr) "ابدأ الآن" else "Get Started"
+                        1 -> if (isAr) "التالي" else "Next"
+                        else -> if (isAr) "المتابعة إلى سكينة" else "Continue to Sakinah"
                     },
                     color = DimensionTokens.Graphite,
                     fontSize = 15.sp,
@@ -371,7 +621,21 @@ fun WelcomeOnboardingScreen(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(pillShape)
-                        .clickable(onClick = onFinish)
+                        .clickable { step = 2 }
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            } else if (step == 2) {
+                Text(
+                    text = if (isAr) "التنزيل لاحقاً من الإعدادات" else "Download later in Settings",
+                    color = DimensionTokens.Ash,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(pillShape)
+                        .clickable {
+                            cancelActiveDownload()
+                            onFinish()
+                        }
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
@@ -504,6 +768,136 @@ private fun WelcomePermissionRow(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+@Composable
+private fun WelcomeAssetRow(
+    title: String,
+    subtitle: String,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
+    progress: Float,
+    anyDownloading: Boolean,
+    isAr: Boolean,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = DimensionTokens.SnowWhite,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = DimensionTokens.Ash,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            when {
+                isDownloading -> {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
+                            .clickable(onClick = onCancel)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = if (isAr) "إلغاء" else "Cancel",
+                            color = DimensionTokens.SnowWhite,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                isDownloaded -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = SakinahIcons.Check),
+                            contentDescription = null,
+                            tint = DimensionTokens.SnowWhite,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = if (isAr) "مكتمل" else "Done",
+                            color = DimensionTokens.SnowWhite,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                else -> {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .background(
+                                if (anyDownloading) Color.White.copy(alpha = 0.18f)
+                                else DimensionTokens.SnowWhite
+                            )
+                            .clickable(enabled = !anyDownloading, onClick = onDownload)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = if (isAr) "تنزيل" else "Download",
+                            color = if (anyDownloading) DimensionTokens.Ash else DimensionTokens.Graphite,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isDownloading) {
+            val clamped = progress.coerceIn(0.02f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(pillShape)
+                    .background(Color.White.copy(alpha = 0.14f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(clamped)
+                        .height(4.dp)
+                        .clip(pillShape)
+                        .background(DimensionTokens.SnowWhite)
+                )
+            }
         }
     }
 }

@@ -98,6 +98,28 @@ enum class TafsirLanguage {
     ENGLISH
 }
 
+enum class TafsirBook(
+    val id: String,
+    val arabicName: String,
+    val englishName: String,
+    val arabicSlug: String,
+    val englishSlug: String?
+) {
+    MUYASSAR("muyassar", "التفسير الميسّر", "Al-Muyassar", "ar-tafsir-muyassar", null),
+    MUKHTASAR("mukhtasar", "المختصر في التفسير", "Al-Mukhtasar", "ar-tafsir-al-mukhtasar", "en-tafsir-al-mukhtasar"),
+    IBN_KATHIR("ibn_kathir", "تفسير ابن كثير", "Ibn Kathir", "ar-tafsir-ibn-kathir", "en-tafisr-ibn-kathir"),
+    SAADI("saadi", "تفسير السعدي", "Al-Sa'di", "ar-tafsir-as-saadi", null),
+    TABARI("tabari", "تفسير الطبري", "Al-Tabari", "ar-tafsir-al-tabari", null);
+
+    fun localizedName(language: AppLanguage): String =
+        if (language == AppLanguage.ARABIC) arabicName else englishName
+
+    companion object {
+        const val ENGLISH_DISCLAIMER: String =
+            "The Arabic source text is authoritative. This translation is only a study aid and has not been scholar-verified; do not use it for religious proof or to derive rulings (ahkam). When in doubt, consult the Arabic text and a qualified scholar."
+    }
+}
+
 enum class RecitationStyle {
     MURATTAL,
     MUJAWWAD
@@ -129,11 +151,8 @@ object QuranReciterCatalog {
     val reciters: List<QuranReciter> = listOf(
         QuranReciter("alafasy", "Mishary Rashid Alafasy", "مشاري راشد العفاسي", RecitationStyle.MURATTAL, "Alafasy_64kbps"),
         QuranReciter("husary", "Mahmoud Khalil Al-Husary", "محمود خليل الحصري", RecitationStyle.MURATTAL, "Husary_64kbps"),
-        QuranReciter("husary_mujawwad", "Mahmoud Khalil Al-Husary", "محمود خليل الحصري", RecitationStyle.MUJAWWAD, "Husary_Mujawwad_64kbps"),
         QuranReciter("minshawi_murattal", "Mohamed Siddiq El-Minshawi", "محمد صديق المنشاوي", RecitationStyle.MURATTAL, "Menshawi_32kbps"),
-        QuranReciter("minshawi_mujawwad", "Mohamed Siddiq El-Minshawi", "محمد صديق المنشاوي", RecitationStyle.MUJAWWAD, "Minshawy_Mujawwad_64kbps"),
         QuranReciter("abdulbasit_murattal", "Abdul Basit Abdus Samad", "عبد الباسط عبد الصمد", RecitationStyle.MURATTAL, "Abdul_Basit_Murattal_64kbps"),
-        QuranReciter("abdulbasit_mujawwad", "Abdul Basit Abdus Samad", "عبد الباسط عبد الصمد", RecitationStyle.MUJAWWAD, "AbdulSamad_64kbps_QuranExplorer.Com"),
         QuranReciter("muaiqly", "Maher Al-Muaiqly", "ماهر المعيقلي", RecitationStyle.MURATTAL, "Maher_AlMuaiqly_64kbps"),
         QuranReciter("dosari", "Yasser Al-Dosari", "ياسر الدوسري", RecitationStyle.MURATTAL, "Yasser_Ad-Dussary_128kbps"),
         QuranReciter("shuraim", "Saud Al-Shuraim", "سعود الشريم", RecitationStyle.MURATTAL, "Saood_ash-Shuraym_64kbps"),
@@ -146,7 +165,20 @@ object QuranReciterCatalog {
         QuranReciter("ayyoub", "Muhammad Ayyoub", "محمد أيوب", RecitationStyle.MURATTAL, "Muhammad_Ayyoub_128kbps"),
         QuranReciter("jibreel", "Muhammad Jibreel", "محمد جبريل", RecitationStyle.MURATTAL, "Muhammad_Jibreel_128kbps"),
         QuranReciter("budair", "Salah Al-Budair", "صلاح البدير", RecitationStyle.MURATTAL, "Salah_Al_Budair_128kbps"),
-        QuranReciter("abbad", "Fares Abbad", "فارس عباد", RecitationStyle.MURATTAL, "Fares_Abbad_64kbps")
+        QuranReciter("abbad", "Fares Abbad", "فارس عباد", RecitationStyle.MURATTAL, "Fares_Abbad_64kbps"),
+        QuranReciter("shatri", "Abu Bakr Al-Shatri", "أبو بكر الشاطري", RecitationStyle.MURATTAL, "Abu_Bakr_Ash-Shaatree_64kbps"),
+        QuranReciter("rifai", "Hani Ar-Rifai", "هاني الرفاعي", RecitationStyle.MURATTAL, "Hani_Rifai_64kbps"),
+        QuranReciter("tunaiji", "Khalifa Al-Tunaiji", "خليفة الطنيجي", RecitationStyle.MURATTAL, "khalefa_al_tunaiji_64kbps"),
+        QuranReciter("basfar", "Abdullah Basfar", "عبد الله بصفر", RecitationStyle.MURATTAL, "Abdullah_Basfar_64kbps"),
+        QuranReciter("akhdar", "Ibrahim Al-Akhdar", "إبراهيم الأخضر", RecitationStyle.MURATTAL, "Ibrahim_Akhdar_32kbps"),
+        QuranReciter("alijaber", "Ali Jaber", "علي جابر", RecitationStyle.MURATTAL, "Ali_Jaber_64kbps"),
+        QuranReciter("tablawi", "Muhammad Al-Tablawi", "محمد الطبلاوي", RecitationStyle.MURATTAL, "Mohammad_al_Tablaway_64kbps"),
+        QuranReciter("bukhatir", "Salah Bukhatir", "صلاح بو خاطر", RecitationStyle.MURATTAL, "Salaah_AbdulRahman_Bukhatir_128kbps"),
+        QuranReciter("mustafa_ismail", "Mustafa Ismail", "مصطفى إسماعيل", RecitationStyle.MURATTAL, "Mustafa_Ismail_48kbps"),
+        QuranReciter("matroud", "Abdullah Matroud", "عبد الله المطرود", RecitationStyle.MURATTAL, "Abdullah_Matroud_128kbps"),
+        QuranReciter("neana", "Ahmed Neana", "أحمد نعينع", RecitationStyle.MURATTAL, "Ahmed_Neana_128kbps"),
+        QuranReciter("alaqimy", "Akram Al-Alaqimy", "أكرم العلاقمي", RecitationStyle.MURATTAL, "Akram_AlAlaqimy_128kbps"),
+        QuranReciter("qahtani", "Khalid Al-Qahtani", "خالد القحطاني", RecitationStyle.MURATTAL, "Khaalid_Abdullaah_al-Qahtaanee_192kbps")
     )
 
     fun byId(id: String?): QuranReciter =
@@ -177,6 +209,7 @@ data class QuranProgressState(
     val hapticPageTurn: Boolean = false,
     val mushafTheme: MushafTheme = MushafTheme.DARK,
     val selectedReciterId: String = QuranReciterCatalog.DEFAULT_ID,
+    val selectedTafsirBook: TafsirBook = TafsirBook.MUYASSAR,
     val playbackSpeed: Float = 1.0f,
     val bookmarks: List<QuranBookmark> = emptyList(),
     val khatmahActive: Boolean = false,

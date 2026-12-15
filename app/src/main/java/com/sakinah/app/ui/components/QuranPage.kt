@@ -128,6 +128,7 @@ import com.sakinah.app.data.quran.QuranAudioState
 import com.sakinah.app.domain.model.QuranReciter
 import com.sakinah.app.domain.model.QuranReciterCatalog
 import com.sakinah.app.domain.model.QuranTextNormalizer
+import com.sakinah.app.domain.model.TafsirBook
 import com.sakinah.app.domain.model.TafsirLanguage
 import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.ui.theme.AlarmLocalization
@@ -138,6 +139,7 @@ import com.sakinah.app.ui.theme.SakinahLocalization
 import com.sakinah.app.ui.theme.SurahNamesFontFamily
 import com.sakinah.app.ui.theme.UthmanicHafsFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -243,6 +245,8 @@ fun QuranPage(
         mutableStateOf((openMushafTrigger > 0 || openRecitersTrigger > 0) && returnOnSubPageBack)
     }
     var lastResetTrigger by remember { mutableIntStateOf(resetToRootTrigger) }
+    var lastKhatmahTrigger by remember { mutableIntStateOf(openKhatmahTrigger) }
+    var pendingKhatmahLaunch by remember { mutableStateOf(openKhatmahTrigger > 0) }
     var lastRecitersTrigger by remember { mutableIntStateOf(if (openRecitersTrigger > 0 && corpus != null) openRecitersTrigger else 0) }
     var openPageNumber by remember { mutableIntStateOf((progress.savedPositionPage ?: progress.lastPage).coerceIn(1, 604)) }
     var highlightAyahKey by remember { mutableStateOf<String?>(null) }
@@ -315,14 +319,23 @@ fun QuranPage(
         }
     }
 
+    if (openKhatmahTrigger != lastKhatmahTrigger) {
+        lastKhatmahTrigger = openKhatmahTrigger
+        if (openKhatmahTrigger > 0) {
+            pendingKhatmahLaunch = true
+        }
+    }
+
     LaunchedEffect(openKhatmahTrigger, corpus) {
         if (openKhatmahTrigger > 0 && corpus != null) {
-            if (progress.khatmahActive) {
-                val targetPage = progress.firstUnreadKhatmahPage.coerceIn(1, 604)
+            val realProgress = runCatching { prefsRepo.progressFlow.first() }.getOrDefault(progress)
+            if (realProgress.khatmahActive) {
+                val targetPage = realProgress.firstUnreadKhatmahPage.coerceIn(1, 604)
                 MushafFontCache.prefetchWindow(appContext, targetPage, scope)
                 openPageNumber = targetPage
                 highlightAyahKey = null
                 isKhatmahSession = true
+                showKhatmahSheet = false
                 openedViaShortcut = returnOnSubPageBack
                 screenMode = QuranScreenMode.MUSHAF
             } else {
@@ -330,6 +343,7 @@ fun QuranPage(
                 screenMode = QuranScreenMode.HOME
                 showKhatmahSheet = true
             }
+            pendingKhatmahLaunch = false
         }
     }
 
@@ -349,7 +363,7 @@ fun QuranPage(
     }
 
     val loadedCorpus = corpus
-    if (loadedCorpus == null) {
+    if (loadedCorpus == null || pendingKhatmahLaunch) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = modifier
@@ -4291,22 +4305,27 @@ private fun MushafTafsirSheet(
     onDismiss: () -> Unit
 ) {
     val lang = settings.language
+    val isAr = lang == AppLanguage.ARABIC
     val arNums = settings.useArabicNumerals
     val strings = QuranLocalization.strings(lang)
     val surah = corpus.surah(ayah.surahNumber)
+    val context = LocalContext.current
+    val quranRepo = remember(context) { QuranPreferencesRepository(context.applicationContext) }
+    val savedProgress by quranRepo.progressFlow.collectAsStateWithLifecycle(initialValue = QuranProgressState())
+    val sheetScope = rememberCoroutineScope()
 
-    var tafsirLang by remember(ayah.key, lang) {
-        mutableStateOf(if (lang == AppLanguage.ARABIC) TafsirLanguage.ARABIC else TafsirLanguage.ENGLISH)
+    var selectedBook by remember(savedProgress.selectedTafsirBook) {
+        mutableStateOf(savedProgress.selectedTafsirBook)
     }
-    var tafsirText by remember(ayah.key, tafsirLang) { mutableStateOf<String?>(null) }
-    var loading by remember(ayah.key, tafsirLang) { mutableStateOf(true) }
-    var hasError by remember(ayah.key, tafsirLang) { mutableStateOf(false) }
+    var tafsirText by remember(ayah.key, selectedBook, lang) { mutableStateOf<String?>(null) }
+    var loading by remember(ayah.key, selectedBook, lang) { mutableStateOf(true) }
+    var hasError by remember(ayah.key, selectedBook, lang) { mutableStateOf(false) }
     var retryTick by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(ayah.key, tafsirLang, retryTick) {
+    LaunchedEffect(ayah.key, selectedBook, lang, retryTick) {
         loading = true
         hasError = false
-        val res = repository.fetchTafsir(ayah.surahNumber, ayah.numberInSurah, tafsirLang)
+        val res = repository.fetchTafsir(ayah.surahNumber, ayah.numberInSurah, selectedBook, lang)
         loading = false
         res.onSuccess { tafsirText = it }.onFailure { hasError = true }
     }
@@ -4326,28 +4345,46 @@ private fun MushafTafsirSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp, vertical = 6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            val surahTitle = if (isAr) surah?.basicArabicName else surah?.englishName
+            Text(
+                text = SakinahLocalization.digits("$surahTitle · ${ayah.surahNumber}:${ayah.numberInSurah}", lang, arNums),
+                color = DimensionTokens.SnowWhite,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            // 5-Tafsir book selector (shows in the app's active language)
+            androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val surahTitle = if (lang == AppLanguage.ARABIC) surah?.basicArabicName else surah?.englishName
-                Text(
-                    text = SakinahLocalization.digits("$surahTitle · ${ayah.surahNumber}:${ayah.numberInSurah}", lang, arNums),
-                    color = DimensionTokens.SnowWhite,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(TafsirBook.entries.size) { idx ->
+                    val book = TafsirBook.entries[idx]
                     QuickPill(
-                        label = strings.quranTafsirArabicSource,
-                        selected = tafsirLang == TafsirLanguage.ARABIC,
-                        onClick = { tafsirLang = TafsirLanguage.ARABIC }
+                        label = book.localizedName(lang),
+                        selected = selectedBook == book,
+                        onClick = {
+                            selectedBook = book
+                            sheetScope.launch { quranRepo.setSelectedTafsirBook(book) }
+                        }
                     )
-                    QuickPill(
-                        label = strings.quranTafsirEnglishSource,
-                        selected = tafsirLang == TafsirLanguage.ENGLISH,
-                        onClick = { tafsirLang = TafsirLanguage.ENGLISH }
+                }
+            }
+
+            if (!isAr) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(0.75.dp, SheetBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        text = TafsirBook.ENGLISH_DISCLAIMER,
+                        color = DimensionTokens.Ash,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.5.sp
                     )
                 }
             }
@@ -4400,15 +4437,14 @@ private fun MushafTafsirSheet(
                 }
 
                 else -> {
-                    val isArTafsir = tafsirLang == TafsirLanguage.ARABIC
                     CompositionLocalProvider(
-                        LocalLayoutDirection provides if (isArTafsir) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        LocalLayoutDirection provides if (isAr) LayoutDirection.Rtl else LayoutDirection.Ltr
                     ) {
                         Text(
                             text = tafsirText.orEmpty(),
                             color = DimensionTokens.Bone,
-                            fontSize = if (isArTafsir) 15.5.sp else 14.sp,
-                            lineHeight = if (isArTafsir) 27.sp else 22.sp,
+                            fontSize = if (isAr) 15.5.sp else 14.sp,
+                            lineHeight = if (isAr) 27.sp else 22.sp,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

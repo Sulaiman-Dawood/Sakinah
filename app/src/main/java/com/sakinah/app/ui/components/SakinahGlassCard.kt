@@ -34,6 +34,8 @@ import com.sakinah.app.ui.theme.DimensionTokens
  * - Layered Void Canvas dark veil + 10% #d4d4d4 frosted glass overlay
  * - Clean glass surface with zero interior rain splashes (rain stays strictly in the background sky)
  */
+private val GlassCardShape = RoundedCornerShape(DimensionTokens.RadiusCard)
+
 @Composable
 fun SakinahGlassCard(
     @Suppress("UNUSED_PARAMETER") isRaining: Boolean = false,
@@ -45,19 +47,16 @@ fun SakinahGlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(DimensionTokens.RadiusCard)
-
     Box(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(DimensionTokens.GlassCardBase)
-                .background(DimensionTokens.GlassCardFrosted)
+                .clip(GlassCardShape)
+                .background(DimensionTokens.GlassCardComposite)
                 .border(
                     width = 1.dp,
                     color = DimensionTokens.HairlineBorder,
-                    shape = shape
+                    shape = GlassCardShape
                 )
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 22.dp, vertical = 20.dp)

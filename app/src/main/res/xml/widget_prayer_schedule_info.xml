@@ -7,7 +7,7 @@
     android:minResizeHeight="95dp"
     android:minResizeWidth="240dp"
     android:minWidth="270dp"
-    android:previewLayout="@layout/widget_prayer_schedule"
+    android:previewLayout="@layout/widget_preview_prayer_schedule"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="4"

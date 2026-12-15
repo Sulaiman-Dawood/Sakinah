@@ -104,22 +104,69 @@ class DeviceLocationProvider(private val context: Context) {
     }
 
     /**
-     * Resolves coordinates to the finest human-readable neighborhood/village/town scale
-     * (e.g. "Al Mu'tamadīyah", "Egypt" / "المعتمدية", "مصر"):
-     * 1. OpenStreetMap Nominatim (zoom=16, addressdetails=1) for exact village/suburb/neighborhood precision.
-     * 2. Android Geocoder fallback prioritizing subLocality -> locality -> subAdminArea -> adminArea.
+     * Re-resolves a saved/current location's display name & country in the requested app language.
+     * Falls back to the original location if offline or reverse-geocoding fails.
+     */
+    suspend fun localizeLocationName(
+        location: PrayerLocation,
+        language: AppLanguage
+    ): PrayerLocation = withContext(Dispatchers.IO) {
+        if (location.latitude == 0.0 && location.longitude == 0.0) return@withContext location
+        val (rawPlace, rawCountry) = reverseGeocodePrecise(location.latitude, location.longitude, language)
+        val isGeneric = rawPlace.isBlank() ||
+            rawPlace.equals("Current Location", ignoreCase = true) ||
+            rawPlace.equals("Set Location", ignoreCase = true)
+        if (isGeneric) return@withContext location
+        location.copy(
+            name = rawPlace,
+            country = rawCountry.ifBlank { location.country }
+        )
+    }
+
+    fun matchesLanguageScript(text: String, language: AppLanguage): Boolean {
+        if (text.isBlank()) return false
+        val hasArabic = text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\u08A0'..'\u08FF' }
+        val hasLatin = text.any { it in 'A'..'Z' || it in 'a'..'z' }
+        return when (language) {
+            AppLanguage.ARABIC -> hasArabic
+            AppLanguage.ENGLISH -> hasLatin && !hasArabic
+        }
+    }
+
+    /**
+     * Resolves coordinates to a clean human-readable place name in the app's exact language:
+     * 1. Android's built-in Geocoder (using Locale("ar") or Locale.ENGLISH) for cleaner city/district names.
+     * 2. OpenStreetMap Nominatim fallback (also used if Geocoder returns a different script than the app language).
      */
     private suspend fun reverseGeocodePrecise(
         lat: Double,
         lon: Double,
         language: AppLanguage
     ): Pair<String, String> {
-        val nominatim = SkyConditionService.reverseGeocodePrecise(lat, lon, language)
-        if (nominatim != null && nominatim.first.isNotBlank()) {
-            return nominatim
+        val geocoderResult = reverseGeocodeWithAndroidGeocoder(lat, lon, language)
+        if (geocoderResult != null &&
+            geocoderResult.first.isNotBlank() &&
+            matchesLanguageScript(geocoderResult.first, language)
+        ) {
+            return geocoderResult
         }
 
-        if (!Geocoder.isPresent()) return "Current Location" to ""
+        val nominatim = SkyConditionService.reverseGeocodePrecise(lat, lon, language)
+        if (nominatim != null && nominatim.first.isNotBlank()) {
+            if (matchesLanguageScript(nominatim.first, language) || geocoderResult == null) {
+                return nominatim
+            }
+        }
+
+        return geocoderResult ?: ("Current Location" to "")
+    }
+
+    private suspend fun reverseGeocodeWithAndroidGeocoder(
+        lat: Double,
+        lon: Double,
+        language: AppLanguage
+    ): Pair<String, String>? {
+        if (!Geocoder.isPresent()) return null
         val locale = if (language == AppLanguage.ARABIC) Locale("ar") else Locale.ENGLISH
         val geocoder = Geocoder(context, locale)
         return runCatching {
@@ -151,9 +198,9 @@ class DeviceLocationProvider(private val context: Context) {
                 address?.locality,
                 address?.subAdminArea,
                 address?.adminArea
-            ).firstOrNull { !it.isNullOrBlank() }?.trim() ?: "Current Location"
+            ).firstOrNull { !it.isNullOrBlank() }?.trim() ?: return@runCatching null
             val country = address?.countryName?.trim() ?: ""
             place to country
-        }.getOrDefault("Current Location" to "")
+        }.getOrNull()
     }
 }

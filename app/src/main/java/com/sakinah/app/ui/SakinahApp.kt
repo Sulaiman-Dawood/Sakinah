@@ -184,11 +184,8 @@ fun SakinahApp(
         openKhatmahTrigger = 0
         openRecitersTrigger = 0
         quranReturnOnSubPageBack = false
-        activePage = if (tabBackStack.isNotEmpty()) {
-            tabBackStack.removeAt(tabBackStack.lastIndex)
-        } else {
-            SakinahPage.HOME
-        }
+        tabBackStack.clear()
+        activePage = SakinahPage.HOME
     }
 
     fun navigateToMoreSubPage(target: MoreSubPage, returnToCaller: Boolean = activePage != SakinahPage.MORE) {
@@ -285,8 +282,8 @@ fun SakinahApp(
 
     val showOnboarding = settingsLoaded && !state.settings.onboardingCompleted
 
-    // Intercept system back / edge swipe on non-Home tabs to return to the previous tab instead of exiting
-    BackHandler(enabled = !showOnboarding && (tabBackStack.isNotEmpty() || activePage != SakinahPage.HOME)) {
+    // Intercept system back / edge swipe on non-Home tabs to jump straight to Home; next back on Home exits the app
+    BackHandler(enabled = !showOnboarding && activePage != SakinahPage.HOME) {
         popBackTab()
     }
 
@@ -299,6 +296,7 @@ fun SakinahApp(
                 palette = state.palette,
                 scrollParallaxProvider = scrollParallaxProvider,
                 scrimAlpha = 0.08f,
+                animate = activePage == SakinahPage.HOME,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -580,6 +578,7 @@ fun SakinahApp(
                                     onSelectLanguage = viewModel::setLanguage,
                                     onToggleArabicNumerals = viewModel::setUseArabicNumerals,
                                     onToggle24Hour = viewModel::setUse24HourFormat,
+                                    onSelectTimeFormat = viewModel::setTimeFormatPreference,
                                     onToggleHijriDate = viewModel::setShowHijriDate,
                                     onSetHijriOffset = viewModel::setHijriDayOffset,
                                     onToggleTomorrowPrayers = viewModel::setShowTomorrowPrayers,
@@ -610,6 +609,8 @@ fun SakinahApp(
                                     onSelectHighLatRule = viewModel::setHighLatitudeRule,
                                     onToggleDaylightSaving = viewModel::setDaylightSavingEnabled,
                                     onSetMinuteOffset = viewModel::setPrayerMinuteOffset,
+                                    onToggleIqamahTimer = viewModel::setIqamahTimerEnabled,
+                                    onUpdateIqamahDuration = viewModel::updateIqamahDuration,
                                     onResetAdjustmentDefaults = viewModel::resetPrayerAdjustmentDefaults,
                                     isCheckingForUpdates = checkingForUpdates,
                                     onCheckForUpdates = {
@@ -769,11 +770,32 @@ private fun MinimalPrayerHero(
 ) {
     val activePrayer by countdownActivePrayerFlow.collectAsStateWithLifecycle()
     val lang = state.settings.language
+    val isAr = lang == AppLanguage.ARABIC
     val arNums = state.settings.useArabicNumerals
     val strings = SakinahLocalization.strings(lang)
+    val nowZoned = java.time.ZonedDateTime.now(state.settings.selectedLocation.zone)
+    val activeIqamah = if (state.settings.iqamahTimerEnabled) {
+        com.sakinah.app.widget.SakinahWidgetUpdater.resolveActiveIqamah(
+            now = nowZoned,
+            schedule = state.schedule,
+            durations = state.settings.iqamahDurations,
+            enabled = true
+        )
+    } else null
     val nextPrayer = activePrayer.nextPrayerName
     val currentPhase = activePrayer.currentPhaseName
-    val windowProgress = activePrayer.currentWindowProgress.coerceIn(0f, 1f)
+    val heroRemainingMs = if (activeIqamah != null) {
+        java.time.Duration.between(nowZoned, activeIqamah.iqamahTime).toMillis().coerceAtLeast(0L)
+    } else {
+        activePrayer.remainingMillis
+    }
+    val windowProgress = if (activeIqamah != null) {
+        val totalMs = (activeIqamah.durationMinutes * 60_000L).coerceAtLeast(1L)
+        val elapsedMs = java.time.Duration.between(activeIqamah.adhanTime, nowZoned).toMillis().coerceIn(0L, totalMs)
+        (elapsedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        activePrayer.currentWindowProgress.coerceIn(0f, 1f)
+    }
     val heroTextShadow = remember {
         Shadow(
             color = Color(0x8A061120),
@@ -847,7 +869,7 @@ private fun MinimalPrayerHero(
 
         // Keep HH:MM:SS digits LTR even when whole screen is RTL
         val countdownText = SakinahLocalization.digits(
-            input = formatCountdown(activePrayer.remainingMillis),
+            input = formatCountdown(heroRemainingMs),
             language = lang,
             useArabicNumerals = arNums
         )
@@ -866,18 +888,24 @@ private fun MinimalPrayerHero(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val formattedNextTime = SakinahLocalization.formatTime(
-            time = activePrayer.nextPrayerTime,
+        val formattedTargetTime = SakinahLocalization.formatTime(
+            time = activeIqamah?.iqamahTime ?: activePrayer.nextPrayerTime,
             use24Hour = state.settings.use24HourFormat,
             language = lang,
             useArabicNumerals = arNums
         )
+        val subtitlePrefix = if (activeIqamah != null) {
+            val pName = activeIqamah.prayerName.localizedName(lang)
+            if (isAr) "متبقي على إقامة $pName" else "Until $pName Iqamah"
+        } else {
+            "${strings.untilPrefix} ${nextPrayer.localizedName(lang)}"
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "${strings.untilPrefix} ${nextPrayer.localizedName(lang)}",
+                text = subtitlePrefix,
                 color = DimensionTokens.SnowWhite,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
@@ -885,7 +913,7 @@ private fun MinimalPrayerHero(
                 style = heroStyle
             )
             Text(
-                text = "·  $formattedNextTime",
+                text = "·  $formattedTargetTime",
                 color = DimensionTokens.SnowWhite,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
@@ -895,7 +923,7 @@ private fun MinimalPrayerHero(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Prayer-window elapsed progress bar
+        // Prayer-window (or Iqamah-window) elapsed progress bar
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
@@ -919,14 +947,22 @@ private fun MinimalPrayerHero(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = currentPhase.localizedName(lang),
+                    text = if (activeIqamah != null) {
+                        if (isAr) "الأذان" else "Adhan"
+                    } else {
+                        currentPhase.localizedName(lang)
+                    },
                     color = DimensionTokens.Bone,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     style = heroStyle
                 )
                 Text(
-                    text = nextPrayer.localizedName(lang),
+                    text = if (activeIqamah != null) {
+                        if (isAr) "الإقامة" else "Iqamah"
+                    } else {
+                        nextPrayer.localizedName(lang)
+                    },
                     color = DimensionTokens.SnowWhite,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
