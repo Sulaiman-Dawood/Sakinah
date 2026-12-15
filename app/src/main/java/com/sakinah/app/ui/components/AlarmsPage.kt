@@ -185,7 +185,7 @@ fun AlarmsPage(
             // Unified Sub-Page Header
             SettingsSubPageHeader(
                 title = strings.notificationsTitle,
-                subtitle = if (isAr) "الأذان، الإشعار الدائم والصامت أثناء الصلاة" else "Adhan, live bar & silent during prayer",
+                subtitle = null,
                 onBack = onBack
             )
 
@@ -271,8 +271,8 @@ fun AlarmsPage(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (isAr) "عرض وقت الصلاة القادمة والمتبقي وتاريخ اليوم دائماً"
-                            else "Show next prayer, remaining time & today's date permanently",
+                            text = if (isAr) "الصلاة القادمة والعدّاد والتاريخ في شريط الإشعارات"
+                            else "Next prayer, countdown & date in status bar",
                             color = DimensionTokens.Ash,
                             fontSize = 12.sp,
                             lineHeight = 16.sp
@@ -422,9 +422,9 @@ fun AlarmsPage(
                 title = if (isAr) "الصامت أثناء الصلاة" else "Silent During Prayer",
                 footer = if (prefs.silentDuringPrayerEnabled) {
                     if (isAr) {
-                        "تستخدم الميزة مواقيت الصلاة والتعديلات أعلاه. يتحكم Android في المكالمات والمنبهات والاستثناءات المسموحة؛ وقد يُكتم صوت تنبيهات الأذان أيضاً. تبقى أوضاع عدم الإزعاج الأخرى وإعدادات الصامت سارية."
+                        "يتفعّل مباشرةً بعد الأذان حتى لا يُخفي تنبيه الصلاة، ثم يعيد حالة عدم الإزعاج السابقة تلقائياً."
                     } else {
-                        "Uses your prayer times and adjustments above. Android controls allowed calls, alarms, and exceptions; Adhan alerts may also be muted. Your previous Do Not Disturb state is restored automatically afterward."
+                        "Activates right after Adhan so your prayer notification still alerts you, then restores your previous Do Not Disturb state automatically."
                     }
                 } else null,
                 isRaining = isRaining
@@ -432,9 +432,9 @@ fun AlarmsPage(
                 SettingsSwitchRow(
                     title = if (isAr) "تفعيل الصامت أثناء الصلاة" else "Enable Silent During Prayer",
                     subtitle = if (isAr) {
-                        "تفعيل عدم الإزعاج عند أذان الصلوات المختارة، للمدة التي تحددها."
+                        "تفعيل عدم الإزعاج تلقائياً وقت الصلاة"
                     } else {
-                        "Turns on Do Not Disturb at Adhan for selected prayers, for your chosen duration."
+                        "Auto Do Not Disturb during prayer"
                     },
                     checked = prefs.silentDuringPrayerEnabled,
                     onCheckedChange = { enabled ->

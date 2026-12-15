@@ -443,13 +443,15 @@ object PrayerNotificationScheduler {
         )
         obligatory.forEach { prayer ->
             if (!prefs.silentPrayers.contains(prayer)) return@forEach
-            val todayTime = today.timeOf(prayer)
-            val todayEnd = todayTime.plusMinutes(durationMins)
+            // Delay DND briefly after Adhan when prayer alerts are enabled so the Adhan notification & sound play first.
+            val dndDelaySecs = if (settings.notificationsEnabled && prefs.configFor(prayer).atTimeEnabled) 20L else 0L
+            val todayStart = today.timeOf(prayer).plusSeconds(dndDelaySecs)
+            val todayEnd = todayStart.plusMinutes(durationMins)
             val (startTime, endTime) = if (todayEnd.isAfter(now)) {
-                todayTime to todayEnd
+                todayStart to todayEnd
             } else {
-                val tomTime = tomorrow.timeOf(prayer)
-                tomTime to tomTime.plusMinutes(durationMins)
+                val tomStart = tomorrow.timeOf(prayer).plusSeconds(dndDelaySecs)
+                tomStart to tomStart.plusMinutes(durationMins)
             }
             if (startTime.isAfter(now)) {
                 scheduleExactDnd(

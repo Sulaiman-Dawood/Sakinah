@@ -304,16 +304,11 @@ fun SakinahApp(
             if (showOnboarding) {
                 WelcomeOnboardingScreen(
                     language = lang,
-                    persistentNotificationEnabled = state.settings.persistentNotificationEnabled,
                     isRaining = isRaining,
                     permissionRefreshTrigger = permissionRefreshTrigger,
                     onSelectLanguage = viewModel::setLanguage,
                     onRequestLocationPermission = onRequestLocationPermission,
                     onRequestNotificationPermission = onRequestNotificationPermission,
-                    onTogglePersistentNotification = { enabled ->
-                        if (enabled) onRequestNotificationPermission()
-                        viewModel.setPersistentNotificationEnabled(enabled)
-                    },
                     onFinish = viewModel::completeOnboarding
                 )
             } else if (settingsLoaded) Box(modifier = Modifier.fillMaxSize()) {

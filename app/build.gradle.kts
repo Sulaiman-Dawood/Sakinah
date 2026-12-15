@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun releaseSigningValue(envName: String, propName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(propName)?.takeIf { it.isNotBlank() }
+
+val releaseKeystorePath = releaseSigningValue("SAKINAH_KEYSTORE_PATH", "storeFile")
+val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank()
 
 android {
     namespace = "com.sakinah.app"
@@ -12,20 +28,19 @@ android {
         applicationId = "com.sakinah.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.0"
+        versionCode = 5
+        versionName = "0.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         create("release") {
-            val keystorePath = System.getenv("SAKINAH_KEYSTORE_PATH")
-            if (!keystorePath.isNullOrBlank()) {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("SAKINAH_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("SAKINAH_KEY_ALIAS")
-                keyPassword = System.getenv("SAKINAH_KEY_PASSWORD")
+            if (hasReleaseSigning) {
+                storeFile = rootProject.file(releaseKeystorePath!!)
+                storePassword = releaseSigningValue("SAKINAH_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = releaseSigningValue("SAKINAH_KEY_ALIAS", "keyAlias")
+                keyPassword = releaseSigningValue("SAKINAH_KEY_PASSWORD", "keyPassword")
             }
         }
     }
@@ -38,7 +53,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (!System.getenv("SAKINAH_KEYSTORE_PATH").isNullOrBlank()) {
+            signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

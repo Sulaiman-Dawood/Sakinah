@@ -102,17 +102,77 @@ enum class TafsirBook(
     val id: String,
     val arabicName: String,
     val englishName: String,
+    val arabicDescription: String,
+    val englishDescription: String,
+    val estimatedSizeMb: Double,
     val arabicSlug: String,
     val englishSlug: String?
 ) {
-    MUYASSAR("muyassar", "التفسير الميسّر", "Al-Muyassar", "ar-tafsir-muyassar", null),
-    MUKHTASAR("mukhtasar", "المختصر في التفسير", "Al-Mukhtasar", "ar-tafsir-al-mukhtasar", "en-tafsir-al-mukhtasar"),
-    IBN_KATHIR("ibn_kathir", "تفسير ابن كثير", "Ibn Kathir", "ar-tafsir-ibn-kathir", "en-tafisr-ibn-kathir"),
-    SAADI("saadi", "تفسير السعدي", "Al-Sa'di", "ar-tafsir-as-saadi", null),
-    TABARI("tabari", "تفسير الطبري", "Al-Tabari", "ar-tafsir-al-tabari", null);
+    MUYASSAR(
+        id = "muyassar",
+        arabicName = "التفسير الميسّر",
+        englishName = "Al-Muyassar",
+        arabicDescription = "تفسير ميسّر ومختصر لمعاني الآيات",
+        englishDescription = "Concise, easy-to-read explanation",
+        estimatedSizeMb = 2.8,
+        arabicSlug = "ar-tafsir-muyassar",
+        englishSlug = null
+    ),
+    MUKHTASAR(
+        id = "mukhtasar",
+        arabicName = "المختصر في التفسير",
+        englishName = "Al-Mukhtasar",
+        arabicDescription = "خلاصة واضحة وموجزة لكل آية",
+        englishDescription = "Brief, clear verse-by-verse summary",
+        estimatedSizeMb = 3.8,
+        arabicSlug = "ar-tafsir-al-mukhtasar",
+        englishSlug = "en-tafsir-al-mukhtasar"
+    ),
+    IBN_KATHIR(
+        id = "ibn_kathir",
+        arabicName = "تفسير ابن كثير",
+        englishName = "Ibn Kathir",
+        arabicDescription = "تفسير بالمأثور من القرآن والسنة",
+        englishDescription = "Classical Quran & Hadith commentary",
+        estimatedSizeMb = 122.0,
+        arabicSlug = "ar-tafsir-ibn-kathir",
+        englishSlug = "en-tafisr-ibn-kathir"
+    ),
+    SAADI(
+        id = "saadi",
+        arabicName = "تفسير السعدي",
+        englishName = "Al-Sa'di",
+        arabicDescription = "تفسير واضح بأسلوب سهل ومعاصر",
+        englishDescription = "Clear, reflective modern commentary",
+        estimatedSizeMb = 35.0,
+        arabicSlug = "ar-tafsir-as-saadi",
+        englishSlug = null
+    ),
+    TABARI(
+        id = "tabari",
+        arabicName = "تفسير الطبري",
+        englishName = "Al-Tabari",
+        arabicDescription = "أشمل التفاسير المأثورة الكلاسيكية",
+        englishDescription = "Comprehensive classical encyclopedic tafsir",
+        estimatedSizeMb = 56.0,
+        arabicSlug = "ar-tafsir-al-tabari",
+        englishSlug = null
+    );
 
     fun localizedName(language: AppLanguage): String =
         if (language == AppLanguage.ARABIC) arabicName else englishName
+
+    fun localizedDescription(language: AppLanguage): String =
+        if (language == AppLanguage.ARABIC) arabicDescription else englishDescription
+
+    fun formattedSize(language: AppLanguage): String {
+        val num = if (estimatedSizeMb >= 10.0) {
+            "%.0f".format(java.util.Locale.US, estimatedSizeMb)
+        } else {
+            "%.1f".format(java.util.Locale.US, estimatedSizeMb)
+        }
+        return if (language == AppLanguage.ARABIC) "~$num م.ب" else "~$num MB"
+    }
 
     companion object {
         const val ENGLISH_DISCLAIMER: String =
@@ -349,5 +409,23 @@ object QuranTextNormalizer {
             if (ch in '0'..'9') arabicDigits[ch - '0'] else ch
         }.joinToString("")
         return "﴿$digits﴾"
+    }
+
+    /**
+     * Cleans Uthmani text for rendering with `uthmanic_hafs.ttf`:
+     * - Strips U+06DF (small high rounded zero) and U+06E0 (small high rectangular zero)
+     *   which render as oversized solid circles in this font.
+     * - Appends bare Arabic-Indic digits, which `uthmanic_hafs.ttf` renders inside a clean
+     *   end-of-ayah medallion without duplicate outer brackets.
+     */
+    fun formatUthmaniAyahForFont(arabicText: String, ayahNumber: Int): String {
+        val cleaned = arabicText
+            .replace("\u06DF", "")
+            .replace("\u06E0", "")
+        val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
+        val digits = ayahNumber.toString().map { ch ->
+            if (ch in '0'..'9') arabicDigits[ch - '0'] else ch
+        }.joinToString("")
+        return "$cleaned $digits"
     }
 }

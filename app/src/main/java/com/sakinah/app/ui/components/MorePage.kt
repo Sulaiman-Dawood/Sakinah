@@ -361,7 +361,7 @@ private fun MoreHubPage(
                 MoreGridCard(
                     iconRes = SakinahIcons.Compass,
                     title = strings.qiblaTitle,
-                    subtitle = if (isAr) "اتجاه القبلة والبوصلة" else "Qibla direction & compass",
+                    subtitle = if (isAr) "بوصلة نحو مكة" else "Makkah compass",
                     isRaining = isRaining,
                     onClick = onOpenQibla,
                     modifier = Modifier.weight(1f)
@@ -369,7 +369,7 @@ private fun MoreHubPage(
                 MoreGridCard(
                     iconRes = SakinahIcons.ShieldCheck,
                     title = if (isAr) "الرقية الشرعية" else "Ruqyah",
-                    subtitle = if (isAr) "قراءة من القرآن والسنة" else "Guided Quran & Sunnah",
+                    subtitle = if (isAr) "من القرآن والسنة" else "Quran & Sunnah",
                     isRaining = isRaining,
                     onClick = onOpenRuqyah,
                     modifier = Modifier.weight(1f)
@@ -385,7 +385,7 @@ private fun MoreHubPage(
                 MoreGridCard(
                     iconRes = SakinahIcons.HandsPraying,
                     title = if (isAr) "الأدعية" else "Dua",
-                    subtitle = if (isAr) "تصفّح الأدعية حسب الموضوع" else "Browse supplications",
+                    subtitle = if (isAr) "أدعية مأثورة" else "Daily supplications",
                     isRaining = isRaining,
                     onClick = onOpenDua,
                     modifier = Modifier.weight(1f)
@@ -409,7 +409,7 @@ private fun MoreHubPage(
                 MoreGridCard(
                     iconRes = SakinahIcons.Mosque,
                     title = if (isAr) "المساجد القريبة" else "Nearby Mosques",
-                    subtitle = if (isAr) "ابحث عن المساجد القريبة" else "Find nearby mosques",
+                    subtitle = if (isAr) "المساجد حولك" else "Locate around you",
                     isRaining = isRaining,
                     onClick = onOpenNearbyMosques,
                     modifier = Modifier.weight(1f)
@@ -425,123 +425,27 @@ private fun MoreHubPage(
             }
         }
 
-        // Full-width Tafsir standalone entry card
-        item(key = "more_tafsir_card") {
-            SakinahGlassCard(
-                isRaining = isRaining,
-                onClick = onOpenTafsir,
+        item(key = "more_row_4") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val badgeShape = RoundedCornerShape(12.dp)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(badgeShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(1.dp, DimensionTokens.HairlineBorder, badgeShape)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = SakinahIcons.BookOpenText),
-                            contentDescription = null,
-                            tint = DimensionTokens.SnowWhite,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isAr) "التفسير" else "Tafsir",
-                            color = DimensionTokens.SnowWhite,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (isAr) {
-                                "الميسّر · المختصر · ابن كثير · السعدي · الطبري"
-                            } else {
-                                "Al-Muyassar · Al-Mukhtasar · Ibn Kathir · Al-Sa'di · Al-Tabari"
-                            },
-                            color = DimensionTokens.Ash,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.CaretRight),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        // Full-width Home Screen Widgets entry card
-        item(key = "more_widgets_card") {
-            SakinahGlassCard(
-                isRaining = isRaining,
-                onClick = onOpenWidgets,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val badgeShape = RoundedCornerShape(12.dp)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(badgeShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(1.dp, DimensionTokens.HairlineBorder, badgeShape)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = SakinahIcons.SquaresFour),
-                            contentDescription = null,
-                            tint = DimensionTokens.SnowWhite,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isAr) "ودجت الشاشة الرئيسية" else "Home Screen Widgets",
-                            color = DimensionTokens.SnowWhite,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (isAr) {
-                                "${widgetStyle.localizedLabel(language)} · المظهر وإضافة الأدوات"
-                            } else {
-                                "${widgetStyle.localizedLabel(language)} · Style & add widgets"
-                            },
-                            color = DimensionTokens.Ash,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.CaretRight),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                MoreGridCard(
+                    iconRes = SakinahIcons.BookOpenText,
+                    title = if (isAr) "التفسير" else "Tafsir",
+                    subtitle = if (isAr) "٥ تفاسير معتمدة" else "5 classical & modern books",
+                    isRaining = isRaining,
+                    onClick = onOpenTafsir,
+                    modifier = Modifier.weight(1f)
+                )
+                MoreGridCard(
+                    iconRes = SakinahIcons.SquaresFour,
+                    title = if (isAr) "ودجت الشاشة" else "Widgets",
+                    subtitle = widgetStyle.localizedLabel(language),
+                    isRaining = isRaining,
+                    onClick = onOpenWidgets,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

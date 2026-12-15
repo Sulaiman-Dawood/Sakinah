@@ -632,6 +632,12 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun syncPersistentNotificationDefault() {
+        viewModelScope.launch {
+            settingsRepository.enablePersistentNotificationByDefaultIfUnrestricted()
+        }
+    }
+
     private fun showTransientMessage(message: String) {
         viewModelScope.launch {
             statusMessage.value = message

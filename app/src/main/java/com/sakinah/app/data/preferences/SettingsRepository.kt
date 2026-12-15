@@ -169,7 +169,8 @@ class SettingsRepository(private val context: Context) {
             iqamahTimerEnabled = prefs[Keys.IQAMAH_TIMER_ENABLED] ?: false,
             iqamahDurations = iqamahDurations,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-            persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIFICATION_ENABLED] ?: false
+            persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIFICATION_ENABLED]
+                ?: com.sakinah.app.data.notification.PersistentPrayerService.isIgnoringBatteryOptimizations(context)
         )
     }
 
@@ -342,6 +343,21 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setPersistentNotificationEnabled(enabled: Boolean) {
         context.sakinahDataStore.edit { it[Keys.PERSISTENT_NOTIFICATION_ENABLED] = enabled }
+    }
+
+    /**
+     * Turns on the persistent notification by default once unrestricted battery usage is active,
+     * without overriding an explicit user toggle.
+     */
+    suspend fun enablePersistentNotificationByDefaultIfUnrestricted() {
+        if (!com.sakinah.app.data.notification.PersistentPrayerService.isIgnoringBatteryOptimizations(context)) {
+            return
+        }
+        context.sakinahDataStore.edit { prefs ->
+            if (prefs[Keys.PERSISTENT_NOTIFICATION_ENABLED] == null) {
+                prefs[Keys.PERSISTENT_NOTIFICATION_ENABLED] = true
+            }
+        }
     }
 
     private fun encodeLocation(location: PrayerLocation): JSONObject = JSONObject().apply {

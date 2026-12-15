@@ -47,6 +47,7 @@ import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.domain.model.QuranReciter
 import com.sakinah.app.domain.model.QuranReciterCatalog
 import com.sakinah.app.domain.model.RecitationStyle
+import com.sakinah.app.domain.model.TafsirBook
 import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
@@ -76,13 +77,14 @@ private data class ReciterStorageInfo(
 private data class OfflineStorageSnapshot(
     val mushafPagesAvailable: Int = 8,
     val mushafBytes: Long = 0L,
-    val arTafsirCount: Int = 0,
-    val arTafsirBytes: Long = 0L,
-    val enTafsirCount: Int = 0,
-    val enTafsirBytes: Long = 0L,
+    val tafsirDownloaded: Set<TafsirBook> = emptySet(),
+    val tafsirBytesByBook: Map<TafsirBook, Long> = emptyMap(),
     val reciterStats: Map<String, ReciterStorageInfo> = emptyMap(),
     val audioCacheBytes: Long = 0L
 ) {
+    val totalTafsirBytes: Long
+        get() = tafsirBytesByBook.values.sum()
+
     val totalReciterOfflineBytes: Long
         get() = reciterStats.values.sumOf { it.bytes }
 }
@@ -107,23 +109,28 @@ private suspend fun scanOfflineStorage(context: Context): OfflineStorageSnapshot
     val mushafBytes = MushafFontCache.downloadedBytes(app)
 
     val tafsirDir = File(app.cacheDir, "sakinah_tafsir_cache")
-    var arCount = 0
-    var arBytes = 0L
-    var enCount = 0
-    var enBytes = 0L
-    tafsirDir.listFiles()?.forEach { f ->
-        if (!f.isFile) return@forEach
-        when {
-            f.name.startsWith("ar_muyassar_") -> {
-                arCount += 1
-                arBytes += f.length()
-            }
-            f.name.startsWith("en_mokhtasar_") -> {
-                enCount += 1
-                enBytes += f.length()
+    val tafsirFiles = tafsirDir.listFiles().orEmpty()
+    val tafsirBytesMap = mutableMapOf<TafsirBook, Long>()
+    for (book in TafsirBook.entries) {
+        val arPrefix = "${book.id}_ar_"
+        val enPrefix = "${book.id}_en_"
+        val flagName = "${book.id}_offline_complete.flag"
+        var bytes = 0L
+        tafsirFiles.forEach { f ->
+            if (!f.isFile) return@forEach
+            val n = f.name
+            if (n.startsWith(arPrefix) ||
+                n.startsWith(enPrefix) ||
+                n == flagName ||
+                (book == TafsirBook.MUYASSAR && n.startsWith("ar_muyassar_")) ||
+                (book == TafsirBook.MUKHTASAR && n.startsWith("en_mokhtasar_"))
+            ) {
+                bytes += f.length()
             }
         }
+        tafsirBytesMap[book] = bytes
     }
+    val tafsirDownloaded = TafsirBook.entries.filter { isTafsirBookDownloadedOffline(app, it) }.toSet()
 
     val offlineAudioRoot = File(app.filesDir, "quran_audio_offline")
     val reciterStats = buildMap {
@@ -151,10 +158,8 @@ private suspend fun scanOfflineStorage(context: Context): OfflineStorageSnapshot
     OfflineStorageSnapshot(
         mushafPagesAvailable = mushafPages,
         mushafBytes = mushafBytes,
-        arTafsirCount = arCount,
-        arTafsirBytes = arBytes,
-        enTafsirCount = enCount,
-        enTafsirBytes = enBytes,
+        tafsirDownloaded = tafsirDownloaded,
+        tafsirBytesByBook = tafsirBytesMap,
         reciterStats = reciterStats,
         audioCacheBytes = audioBytes
     )
@@ -302,6 +307,138 @@ internal suspend fun downloadEnglishTafsirAll(
     }.getOrDefault(false)
 }
 
+private fun cleanOfflineTafsirText(raw: String): String =
+    raw.replace(Regex("<[^>]+>"), " ")
+        .replace("&nbsp;", " ")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+internal fun isTafsirBookDownloadedOffline(context: Context, book: TafsirBook): Boolean {
+    val cacheDir = File(context.applicationContext.cacheDir, "sakinah_tafsir_cache")
+    if (File(cacheDir, "${book.id}_offline_complete.flag").exists()) return true
+    val files = cacheDir.listFiles().orEmpty()
+    val arPrefix = "${book.id}_ar_"
+    val arCount = files.count { f ->
+        f.name.startsWith(arPrefix) || (book == TafsirBook.MUYASSAR && f.name.startsWith("ar_muyassar_"))
+    }
+    if (arCount < 5500) return false
+    if (book.englishSlug != null) {
+        val enPrefix = "${book.id}_en_"
+        val enCount = files.count { f ->
+            f.name.startsWith(enPrefix) || (book == TafsirBook.MUKHTASAR && f.name.startsWith("en_mokhtasar_"))
+        }
+        if (enCount < 5000) return false
+    }
+    return true
+}
+
+private suspend fun downloadTafsirEditionFromCdn(
+    cacheDir: File,
+    slug: String,
+    filePrefix: String,
+    onProgress: (Float) -> Unit
+): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        var okSurahs = 0
+        var processed = 0
+        for (batch in (1..114).chunked(6)) {
+            if (!isActive) return@runCatching false
+            val batchResults = coroutineScope {
+                batch.map { sNum ->
+                    async(Dispatchers.IO) {
+                        val urls = listOf(
+                            "https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/$slug/$sNum.json",
+                            "https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir/$slug/$sNum.json"
+                        )
+                        for (endpoint in urls) {
+                            val raw = runCatching {
+                                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                                    connectTimeout = 10_000
+                                    readTimeout = 15_000
+                                    setRequestProperty("Accept", "application/json")
+                                    setRequestProperty("User-Agent", "SakinahAndroid/1.0")
+                                }
+                                try {
+                                    if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                    } else null
+                                } finally {
+                                    conn.disconnect()
+                                }
+                            }.getOrNull()
+                            if (raw != null) {
+                                val ayahs = runCatching { JSONObject(raw).optJSONArray("ayahs") }.getOrNull()
+                                if (ayahs != null && ayahs.length() > 0) {
+                                    for (i in 0 until ayahs.length()) {
+                                        val item = ayahs.optJSONObject(i) ?: continue
+                                        val aNum = item.optInt("ayah", 0)
+                                        val txt = cleanOfflineTafsirText(item.optString("text", ""))
+                                        if (aNum > 0 && txt.isNotEmpty()) {
+                                            File(cacheDir, "${filePrefix}_${sNum}_${aNum}.txt")
+                                                .writeText(txt, Charsets.UTF_8)
+                                        }
+                                    }
+                                    return@async true
+                                }
+                            }
+                        }
+                        false
+                    }
+                }.awaitAll()
+            }
+            okSurahs += batchResults.count { it }
+            processed += batch.size
+            onProgress((processed / 114f).coerceIn(0f, 1f))
+        }
+        okSurahs >= 100
+    }.getOrDefault(false)
+}
+
+/**
+ * Downloads a [TafsirBook] for offline use, automatically fetching both its Arabic and English
+ * editions when available so switching app languages works seamlessly without separate downloads.
+ */
+internal suspend fun downloadTafsirBookAll(
+    context: Context,
+    book: TafsirBook,
+    onProgress: (Float) -> Unit
+): Boolean = withContext(Dispatchers.IO) {
+    val cacheDir = File(context.applicationContext.cacheDir, "sakinah_tafsir_cache").apply { mkdirs() }
+    val enSlug = book.englishSlug
+    val hasEnglish = enSlug != null
+
+    val arOk = downloadTafsirEditionFromCdn(
+        cacheDir = cacheDir,
+        slug = book.arabicSlug,
+        filePrefix = "${book.id}_ar"
+    ) { p -> onProgress(if (hasEnglish) p * 0.5f else p) } ||
+        (book == TafsirBook.MUYASSAR && downloadArabicTafsirAll(context) { p ->
+            onProgress(if (hasEnglish) p * 0.5f else p)
+        })
+
+    if (!arOk || !isActive) return@withContext false
+
+    val enOk = if (enSlug != null) {
+        downloadTafsirEditionFromCdn(
+            cacheDir = cacheDir,
+            slug = enSlug,
+            filePrefix = "${book.id}_en"
+        ) { p -> onProgress(0.5f + p * 0.5f) } ||
+            (book == TafsirBook.MUKHTASAR && downloadEnglishTafsirAll(context) { p ->
+                onProgress(0.5f + p * 0.5f)
+            })
+    } else {
+        true
+    }
+
+    if (enOk) {
+        runCatching { File(cacheDir, "${book.id}_offline_complete.flag").writeText("1") }
+    }
+    enOk
+}
+
 @Composable
 internal fun OfflineAssetsSubPage(
     settings: UserSettings,
@@ -360,29 +497,13 @@ internal fun OfflineAssetsSubPage(
         }
     }
 
-    fun startArabicTafsirDownload() {
+    fun startTafsirBookDownload(book: TafsirBook) {
         if (activeDownloadId != null) return
-        activeDownloadId = "ar_tafsir"
-        downloadProgress = 0.05f
-        statusBanner = null
-        activeJob = scope.launch {
-            val ok = downloadArabicTafsirAll(context) { p -> downloadProgress = p }
-            activeDownloadId = null
-            activeJob = null
-            if (!ok) {
-                statusBanner = if (isAr) "تعذّر تنزيل التفسير، تحقق من الاتصال بالإنترنت" else "Download failed, check your connection"
-            }
-            refreshKey += 1
-        }
-    }
-
-    fun startEnglishTafsirDownload() {
-        if (activeDownloadId != null) return
-        activeDownloadId = "en_tafsir"
+        activeDownloadId = "tafsir_${book.id}"
         downloadProgress = 0.02f
         statusBanner = null
         activeJob = scope.launch {
-            val ok = downloadEnglishTafsirAll(context) { p -> downloadProgress = p }
+            val ok = downloadTafsirBookAll(context, book) { p -> downloadProgress = p }
             activeDownloadId = null
             activeJob = null
             if (!ok) {
@@ -419,8 +540,7 @@ internal fun OfflineAssetsSubPage(
 
     val totalDownloadedMb = bytesToMb(
         snapshot.mushafBytes +
-            snapshot.arTafsirBytes +
-            snapshot.enTafsirBytes +
+            snapshot.totalTafsirBytes +
             snapshot.totalReciterOfflineBytes +
             snapshot.audioCacheBytes
     )
@@ -489,67 +609,50 @@ internal fun OfflineAssetsSubPage(
                         } else null
                     )
 
-                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-
-                    val arTafsirDone = snapshot.arTafsirCount >= 6000
-                    AssetDownloadRow(
-                        title = if (isAr) "التفسير الميسّر" else "Tafsir Al-Muyassar",
-                        subtitle = if (arTafsirDone) {
-                            if (isAr) "مكتمل · ${fmtMb(bytesToMb(snapshot.arTafsirBytes))}" else "Downloaded · ${fmtMb(bytesToMb(snapshot.arTafsirBytes))}"
-                        } else {
-                            if (isAr) "تفسير كامل للقرآن بدون إنترنت" else "Complete offline Arabic Tafsir"
-                        },
-                        sizeBadge = fmtMb(2.4),
-                        isDownloaded = arTafsirDone,
-                        isDownloading = activeDownloadId == "ar_tafsir",
-                        progress = if (activeDownloadId == "ar_tafsir") downloadProgress else 0f,
-                        anyDownloading = activeDownloadId != null,
-                        isAr = isAr,
-                        onDownload = ::startArabicTafsirDownload,
-                        onCancel = ::cancelDownload,
-                        onClear = if (snapshot.arTafsirBytes > 0L) {
-                            {
-                                scope.launch(Dispatchers.IO) {
-                                    File(context.applicationContext.cacheDir, "sakinah_tafsir_cache")
-                                        .listFiles()
-                                        ?.filter { it.name.startsWith("ar_muyassar_") }
-                                        ?.forEach { it.delete() }
-                                    refreshKey += 1
+                    TafsirBook.entries.forEach { book ->
+                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                        val bookDone = snapshot.tafsirDownloaded.contains(book)
+                        val bookBytes = snapshot.tafsirBytesByBook[book] ?: 0L
+                        val downloadId = "tafsir_${book.id}"
+                        AssetDownloadRow(
+                            title = book.localizedName(lang),
+                            subtitle = if (bookDone) {
+                                if (isAr) "مكتمل · ${fmtMb(bytesToMb(bookBytes))}" else "Downloaded · ${fmtMb(bytesToMb(bookBytes))}"
+                            } else {
+                                book.localizedDescription(lang)
+                            },
+                            sizeBadge = dig("~${fmtMb(book.estimatedSizeMb)}"),
+                            isDownloaded = bookDone,
+                            isDownloading = activeDownloadId == downloadId,
+                            progress = if (activeDownloadId == downloadId) downloadProgress else 0f,
+                            anyDownloading = activeDownloadId != null,
+                            isAr = isAr,
+                            onDownload = { startTafsirBookDownload(book) },
+                            onCancel = ::cancelDownload,
+                            onClear = if (bookBytes > 0L) {
+                                {
+                                    scope.launch(Dispatchers.IO) {
+                                        val dir = File(context.applicationContext.cacheDir, "sakinah_tafsir_cache")
+                                        val arPrefix = "${book.id}_ar_"
+                                        val enPrefix = "${book.id}_en_"
+                                        val flagName = "${book.id}_offline_complete.flag"
+                                        dir.listFiles()?.forEach { f ->
+                                            val n = f.name
+                                            if (n.startsWith(arPrefix) ||
+                                                n.startsWith(enPrefix) ||
+                                                n == flagName ||
+                                                (book == TafsirBook.MUYASSAR && n.startsWith("ar_muyassar_")) ||
+                                                (book == TafsirBook.MUKHTASAR && n.startsWith("en_mokhtasar_"))
+                                            ) {
+                                                f.delete()
+                                            }
+                                        }
+                                        refreshKey += 1
+                                    }
                                 }
-                            }
-                        } else null
-                    )
-
-                    HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-
-                    val enTafsirDone = snapshot.enTafsirCount >= 5500
-                    AssetDownloadRow(
-                        title = if (isAr) "المختصر في التفسير" else "Al-Mukhtasar Tafsir",
-                        subtitle = if (enTafsirDone) {
-                            if (isAr) "مكتمل · ${fmtMb(bytesToMb(snapshot.enTafsirBytes))}" else "Downloaded · ${fmtMb(bytesToMb(snapshot.enTafsirBytes))}"
-                        } else {
-                            if (isAr) "تفسير مختصر كامل بالإنجليزية" else "Complete offline English Tafsir"
-                        },
-                        sizeBadge = fmtMb(2.8),
-                        isDownloaded = enTafsirDone,
-                        isDownloading = activeDownloadId == "en_tafsir",
-                        progress = if (activeDownloadId == "en_tafsir") downloadProgress else 0f,
-                        anyDownloading = activeDownloadId != null,
-                        isAr = isAr,
-                        onDownload = ::startEnglishTafsirDownload,
-                        onCancel = ::cancelDownload,
-                        onClear = if (snapshot.enTafsirBytes > 0L) {
-                            {
-                                scope.launch(Dispatchers.IO) {
-                                    File(context.applicationContext.cacheDir, "sakinah_tafsir_cache")
-                                        .listFiles()
-                                        ?.filter { it.name.startsWith("en_mokhtasar_") }
-                                        ?.forEach { it.delete() }
-                                    refreshKey += 1
-                                }
-                            }
-                        } else null
-                    )
+                            } else null
+                        )
+                    }
             }
         }
 

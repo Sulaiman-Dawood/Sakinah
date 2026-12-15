@@ -22,14 +22,19 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Decode signing keystore (if configured)
+      - name: Decode signing keystore
         env:
           SAKINAH_KEYSTORE_BASE64: ${{ secrets.SAKINAH_KEYSTORE_BASE64 }}
+          SAKINAH_KEYSTORE_PASSWORD: ${{ secrets.SAKINAH_KEYSTORE_PASSWORD }}
+          SAKINAH_KEY_ALIAS: ${{ secrets.SAKINAH_KEY_ALIAS }}
+          SAKINAH_KEY_PASSWORD: ${{ secrets.SAKINAH_KEY_PASSWORD }}
         run: |
-          if [ -n "$SAKINAH_KEYSTORE_BASE64" ]; then
-            echo "$SAKINAH_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sakinah-release.jks"
-            echo "SAKINAH_KEYSTORE_PATH=$RUNNER_TEMP/sakinah-release.jks" >> "$GITHUB_ENV"
+          if [ -z "$SAKINAH_KEYSTORE_BASE64" ] || [ -z "$SAKINAH_KEYSTORE_PASSWORD" ] || [ -z "$SAKINAH_KEY_ALIAS" ] || [ -z "$SAKINAH_KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets (SAKINAH_KEYSTORE_BASE64, SAKINAH_KEYSTORE_PASSWORD, SAKINAH_KEY_ALIAS, SAKINAH_KEY_PASSWORD) are required so in-app updates share a consistent signing certificate."
+            exit 1
           fi
+          echo "$SAKINAH_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sakinah-release.jks"
+          echo "SAKINAH_KEYSTORE_PATH=$RUNNER_TEMP/sakinah-release.jks" >> "$GITHUB_ENV"
 
       - name: Run unit tests & build release APK
         env:

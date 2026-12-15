@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         permissionRefreshTrigger += 1
+        viewModel.syncPersistentNotificationDefault()
     }
 
     override fun onNewIntent(intent: Intent) {

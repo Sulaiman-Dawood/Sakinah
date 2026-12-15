@@ -90,7 +90,6 @@ fun DuaPage(
     modifier: Modifier = Modifier
 ) {
     val isAr = language == AppLanguage.ARABIC
-    var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var openCategory by remember { mutableStateOf<DuaCategory?>(null) }
 
@@ -98,11 +97,10 @@ fun DuaPage(
     val indexMap = remember { mutableStateMapOf<String, Int>() }
     val completedMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    BackHandler(enabled = isActive && (openCategory != null || searchVisible)) {
+    BackHandler(enabled = isActive && (openCategory != null || searchQuery.isNotEmpty())) {
         if (openCategory != null) {
             openCategory = null
         } else {
-            searchVisible = false
             searchQuery = ""
         }
     }
@@ -138,7 +136,7 @@ fun DuaPage(
                     .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header: Back + Dua + Search toggle
+                // Header: Back + Dua
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -157,50 +155,52 @@ fun DuaPage(
                         letterSpacing = 0.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    HeaderIconCircleButton(
-                        iconRes = if (searchVisible) SakinahIcons.Close else SakinahIcons.MagnifyingGlass,
-                        onClick = {
-                            searchVisible = !searchVisible
-                            if (!searchVisible) searchQuery = ""
-                        }
-                    )
                 }
 
-                if (searchVisible) {
-                    val searchShape = RoundedCornerShape(DimensionTokens.RadiusUi)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(searchShape)
-                            .background(DimensionTokens.Graphite.copy(alpha = 0.52f))
-                            .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                            contentDescription = null,
-                            tint = DimensionTokens.Ash,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = if (isAr) "ابحث في الأدعية..." else "Search supplications...",
-                                    color = DimensionTokens.Ash,
-                                    fontSize = 14.sp
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = TextStyle(color = DimensionTokens.SnowWhite, fontSize = 14.sp),
-                                cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                                modifier = Modifier.fillMaxWidth()
+                // Always-visible pill search bar matching the rest of the app
+                val searchShape = RoundedCornerShape(DimensionTokens.RadiusPill)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(searchShape)
+                        .background(DimensionTokens.GlassCardComposite)
+                        .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = SakinahIcons.MagnifyingGlass),
+                        contentDescription = null,
+                        tint = DimensionTokens.Ash,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = if (isAr) "ابحث في الأدعية…" else "Search supplications…",
+                                color = DimensionTokens.Ash,
+                                fontSize = 14.sp
                             )
                         }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = DimensionTokens.SnowWhite, fontSize = 14.sp),
+                            cursorBrush = SolidColor(DimensionTokens.SnowWhite),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            painter = painterResource(id = SakinahIcons.Close),
+                            contentDescription = null,
+                            tint = DimensionTokens.Ash,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { searchQuery = "" }
+                        )
                     }
                 }
 
@@ -324,15 +324,6 @@ fun RuqyahPage(
     val indexMap = remember { mutableStateMapOf<String, Int>() }
     val completedMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    var lastReadCollectionId by remember { mutableStateOf("ruqyah_self") }
-    var lastReadItemIndex by remember { mutableIntStateOf(0) }
-
-    val resumeCollection = remember(lastReadCollectionId) {
-        DuaRuqyahCatalog.ruqyahCollections.firstOrNull { it.id == lastReadCollectionId }
-            ?: DuaRuqyahCatalog.ruqyahCollections.first()
-    }
-    val resumeItem = resumeCollection.items[lastReadItemIndex.coerceIn(0, resumeCollection.items.lastIndex)]
-
     BackHandler(enabled = isActive && openCollection != null) {
         openCollection = null
     }
@@ -436,25 +427,6 @@ fun RuqyahPage(
                     }
                 }
 
-                // Resume reading card
-                SakinahGlassCard(isRaining = isRaining) {
-                    CategoryIconChevronRow(
-                        iconRes = SakinahIcons.BookmarkSimple,
-                        title = if (isAr) "متابعة القراءة" else "Resume reading",
-                        subtitle = resumeItem.localizedTitle(language).ifBlank { resumeCollection.localizedTitle(language) },
-                        onClick = {
-                            if (completedMap[resumeCollection.id] == true) {
-                                resumeCollection.items.forEach { remainingMap[it.id] = it.repeatCount }
-                                indexMap[resumeCollection.id] = 0
-                                completedMap[resumeCollection.id] = false
-                            } else {
-                                indexMap[resumeCollection.id] = lastReadItemIndex.coerceIn(0, resumeCollection.items.lastIndex)
-                            }
-                            openCollection = resumeCollection
-                        }
-                    )
-                }
-
                 // Reading section
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -480,8 +452,6 @@ fun RuqyahPage(
                                             indexMap[col.id] = 0
                                             completedMap[col.id] = false
                                         }
-                                        lastReadCollectionId = col.id
-                                        lastReadItemIndex = (indexMap[col.id] ?: 0).coerceIn(0, col.items.lastIndex)
                                         openCollection = col
                                     }
                                 )
@@ -503,8 +473,6 @@ fun RuqyahPage(
                                     indexMap[versesCollection.id] = 0
                                     completedMap[versesCollection.id] = false
                                 }
-                                lastReadCollectionId = versesCollection.id
-                                lastReadItemIndex = (indexMap[versesCollection.id] ?: 0).coerceIn(0, versesCollection.items.lastIndex)
                                 openCollection = versesCollection
                             }
                         )
@@ -540,8 +508,6 @@ fun RuqyahPage(
                         remainingMap[entry.id] = 0
                         if (idx < active.items.lastIndex) {
                             indexMap[active.id] = idx + 1
-                            lastReadCollectionId = active.id
-                            lastReadItemIndex = idx + 1
                         } else {
                             completedMap[active.id] = true
                         }
@@ -550,8 +516,6 @@ fun RuqyahPage(
                 onNext = {
                     if (idx < active.items.lastIndex) {
                         indexMap[active.id] = idx + 1
-                        lastReadCollectionId = active.id
-                        lastReadItemIndex = idx + 1
                     } else {
                         completedMap[active.id] = true
                     }
@@ -564,23 +528,17 @@ fun RuqyahPage(
                             remainingMap[prevEntry.id] = prevEntry.repeatCount
                         }
                         indexMap[active.id] = prevIdx
-                        lastReadCollectionId = active.id
-                        lastReadItemIndex = prevIdx
                     }
                 },
                 onResetCollection = {
                     active.items.forEach { remainingMap[it.id] = it.repeatCount }
                     indexMap[active.id] = 0
                     completedMap[active.id] = false
-                    lastReadCollectionId = active.id
-                    lastReadItemIndex = 0
                 },
                 onDoneAndBack = {
                     active.items.forEach { remainingMap[it.id] = it.repeatCount }
                     indexMap[active.id] = 0
                     completedMap[active.id] = false
-                    lastReadCollectionId = active.id
-                    lastReadItemIndex = 0
                     openCollection = null
                 },
                 onBack = { openCollection = null }

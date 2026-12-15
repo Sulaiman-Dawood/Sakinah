@@ -273,7 +273,6 @@ fun SettingsPage(
         SettingsSubPage.NONE -> {
             SettingsOverviewPage(
                 settings = settings,
-                quranProgress = quranProgress,
                 isRaining = isRaining,
                 isCheckingForUpdates = isCheckingForUpdates,
                 onOpenLocation = { activeSubPage = SettingsSubPage.LOCATION },
@@ -299,7 +298,6 @@ fun SettingsPage(
 @Composable
 private fun SettingsOverviewPage(
     settings: UserSettings,
-    quranProgress: QuranProgressState,
     isRaining: Boolean,
     isCheckingForUpdates: Boolean,
     onOpenLocation: () -> Unit,
@@ -332,10 +330,6 @@ private fun SettingsOverviewPage(
     } else {
         if (isAr) "يدوي" else "Manual"
     }
-    val selectedReciter = remember(quranProgress.selectedReciterId) {
-        QuranReciterCatalog.byId(quranProgress.selectedReciterId)
-    }
-    val reciterDisplay = if (isAr) selectedReciter.arabicName else selectedReciter.englishName
     val notificationsSummary = when {
         !settings.notificationsEnabled && !settings.alarmPreferences.silentDuringPrayerEnabled ->
             if (isAr) "متوقفة مؤقتاً" else "Paused"
@@ -419,7 +413,7 @@ private fun SettingsOverviewPage(
                 SettingsNavItem(
                     iconRes = SakinahIcons.BookOpenText,
                     title = if (isAr) "إعدادات القرآن" else "Quran Settings",
-                    subtitle = reciterDisplay,
+                    subtitle = if (isAr) "المصحف والتلاوة والتفسير" else "Mushaf, audio & Tafsir",
                     onClick = onOpenQuranSettings
                 )
                 SettingsRowDivider()
@@ -456,7 +450,7 @@ private fun SettingsOverviewPage(
                 SettingsNavItem(
                     iconRes = SakinahIcons.Info,
                     title = if (isAr) "حول التطبيق" else "About Sakinah",
-                    subtitle = if (isAr) "تطبيق إسلامي مفتوح المصدر بلا إعلانات" else "Open-source & ad-free Islamic app",
+                    subtitle = null,
                     badgeText = "v${dig(BuildConfig.VERSION_NAME)}",
                     onClick = onOpenAbout
                 )
@@ -465,10 +459,8 @@ private fun SettingsOverviewPage(
                     iconRes = SakinahIcons.ArrowsClockwise,
                     title = if (isAr) "التحقق من التحديثات" else "Check for Updates",
                     subtitle = if (isCheckingForUpdates) {
-                        if (isAr) "جارٍ البحث عن إصدار جديد…" else "Checking GitHub Releases…"
-                    } else {
-                        if (isAr) "فحص أحدث إصدار على GitHub" else "Check latest release on GitHub"
-                    },
+                        if (isAr) "جارٍ البحث عن إصدار جديد…" else "Checking for updates…"
+                    } else null,
                     badgeText = if (isCheckingForUpdates) {
                         if (isAr) "جارٍ…" else "Checking"
                     } else null,
@@ -479,14 +471,14 @@ private fun SettingsOverviewPage(
                 SettingsNavItem(
                     iconRes = SakinahIcons.ShieldCheck,
                     title = if (isAr) "سياسة الخصوصية" else "Privacy Policy",
-                    subtitle = if (isAr) "بدون تتبع · تخزين محلي فقط" else "Zero tracking · Local-only storage",
+                    subtitle = if (isAr) "تخزين محلي · بلا تتبع" else "Local-only · No tracking",
                     onClick = onOpenPrivacy
                 )
                 SettingsRowDivider()
                 SettingsNavItem(
                     iconRes = SakinahIcons.Scale,
                     title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
-                    subtitle = if (isAr) "المصحف والتلاوات والخرائط والخطوط" else "Mushaf, recitations, maps & fonts",
+                    subtitle = null,
                     onClick = onOpenSources
                 )
             }
@@ -517,23 +509,23 @@ private fun LocationSettingsSubPage(
 
     SettingsSubPageScaffold(
         title = if (isAr) "الموقع الجغرافي" else "Location",
-        subtitle = if (isAr) "تحديد موقع حساب المواقيت والقبلة" else "Used for prayer times, Qibla & mosques",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "loc_mode") {
             SettingsGroupCard(
                 title = if (isAr) "تحديد الموقع" else "Detection Mode",
                 footer = if (isAr) {
-                    "يُحفظ آخر موقع معروف تلقائياً للاستخدام عند انقطاع الاتصال بالإنترنت."
+                    "يُحفظ آخر موقع معروف تلقائياً للعمل دون إنترنت."
                 } else {
-                    "Your last resolved city is preserved automatically when you are offline."
+                    "Your last city is saved automatically for offline use."
                 },
                 isRaining = isRaining
             ) {
                 SettingsSwitchRow(
                     iconRes = SakinahIcons.MapPin,
                     title = strings.autoGeolocationTitle,
-                    subtitle = if (isAr) "تحديث تلقائي عبر GPS عند السفر" else "Update automatically via GPS when traveling",
+                    subtitle = if (isAr) "تحديث تلقائي عبر GPS" else "Refresh via GPS",
                     checked = settings.autoLocationEnabled,
                     onCheckedChange = onToggleAutoLocation
                 )
@@ -581,7 +573,7 @@ private fun PrayerTimesSettingsSubPage(
 
     SettingsSubPageScaffold(
         title = if (isAr) "مواقيت الصلاة" else "Prayer Times",
-        subtitle = if (isAr) "طريقة الحساب، العصر، ومؤقت الإقامة" else "Calculation method, Asr & Iqamah timer",
+        subtitle = null,
         onBack = onBack
     ) {
         // 1. Calculation Method
@@ -685,11 +677,7 @@ private fun PrayerTimesSettingsSubPage(
             ) {
                 SettingsSwitchRow(
                     title = if (isAr) "مؤقت الإقامة بعد الأذان" else "Post-Adhan Iqamah Timer",
-                    subtitle = if (isAr) {
-                        "يعرض عدّاد الإقامة في التطبيق والودجت بعد الأذان"
-                    } else {
-                        "Show Iqamah countdown in app & widgets after Adhan"
-                    },
+                    subtitle = if (isAr) "عدّاد الإقامة بعد الأذان" else "Countdown after Adhan",
                     checked = settings.iqamahTimerEnabled,
                     onCheckedChange = onToggleIqamahTimer
                 )
@@ -741,7 +729,7 @@ private fun PrayerTimesSettingsSubPage(
                 SettingsNavItem(
                     iconRes = SakinahIcons.GearSix,
                     title = if (isAr) "إعدادات متقدمة" else "Advanced Adjustments",
-                    subtitle = if (isAr) "خطوط العرض العليا، التوقيت الصيفي، والتعديل بالدقائق" else "High-latitude, DST, ISNA & minute offsets",
+                    subtitle = if (isAr) "خطوط العرض العليا والتعديل بالدقائق" else "High-latitude, DST & minute offsets",
                     onClick = onOpenAdvanced
                 )
             }
@@ -781,7 +769,7 @@ private fun AdvancedPrayerSubPage(
 
     SettingsSubPageScaffold(
         title = if (isAr) "إعدادات متقدمة" else "Advanced Adjustments",
-        subtitle = if (isAr) "ضبط دقيق لحساب المواقيت" else "Fine-tune calculation parameters",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "adv_high_lat") {
@@ -889,7 +877,7 @@ private fun QuranSettingsSubPage(
 
     SettingsSubPageScaffold(
         title = if (isAr) "إعدادات القرآن" else "Quran Settings",
-        subtitle = if (isAr) "مظهر المصحف والقراءة والتلاوة" else "Mushaf appearance, reading & audio",
+        subtitle = null,
         onBack = onBack
     ) {
         // 1. Mushaf Appearance
@@ -962,14 +950,14 @@ private fun QuranSettingsSubPage(
             ) {
                 SettingsSwitchRow(
                     title = if (isAr) "إبقاء الشاشة مضاءة" else "Keep Screen On",
-                    subtitle = if (isAr) "منع إطفاء الشاشة أثناء قراءة المصحف" else "Prevent screen sleep while reading the Mushaf",
+                    subtitle = null,
                     checked = quranProgress.keepScreenOn,
                     onCheckedChange = { enabled -> scope.launch { quranRepo.setKeepScreenOn(enabled) } }
                 )
                 SettingsRowDivider()
                 SettingsSwitchRow(
                     title = if (isAr) "اهتزاز عند تقليب الصفحات" else "Haptic Page Turn",
-                    subtitle = if (isAr) "استجابة لمسية خفيفة عند الانتقال لصفحة جديدة" else "Subtle haptic feedback when turning pages",
+                    subtitle = null,
                     checked = quranProgress.hapticPageTurn,
                     onCheckedChange = { enabled -> scope.launch { quranRepo.setHapticPageTurn(enabled) } }
                 )
@@ -1060,6 +1048,7 @@ private fun QuranSettingsSubPage(
                     if (idx > 0) SettingsRowDivider()
                     SettingsSelectionRow(
                         title = book.localizedName(lang),
+                        subtitle = book.localizedDescription(lang),
                         selected = quranProgress.selectedTafsirBook == book,
                         onClick = {
                             scope.launch { quranRepo.setSelectedTafsirBook(book) }
@@ -1094,7 +1083,7 @@ private fun LanguageDisplaySubPage(
 
     SettingsSubPageScaffold(
         title = if (isAr) "اللغة والعرض" else "Language & Display",
-        subtitle = if (isAr) "اللغة والأرقام وتنسيق الوقت والتقويم" else "Language, numerals, time format & calendar",
+        subtitle = null,
         onBack = onBack
     ) {
         // 1. App Language
@@ -1106,8 +1095,8 @@ private fun LanguageDisplaySubPage(
                 AppLanguage.entries.forEachIndexed { idx, option ->
                     if (idx > 0) SettingsRowDivider()
                     val nativeSub = when (option) {
-                        AppLanguage.ENGLISH -> if (isAr) "الإنجليزية" else "English"
-                        AppLanguage.ARABIC -> if (isAr) "العربية" else "Arabic"
+                        AppLanguage.ENGLISH -> if (isAr) "الإنجليزية" else null
+                        AppLanguage.ARABIC -> if (isAr) null else "Arabic"
                     }
                     SettingsSelectionRow(
                         title = option.displayName,
@@ -1122,7 +1111,7 @@ private fun LanguageDisplaySubPage(
                         SettingsRowDivider()
                         SettingsSwitchRow(
                             title = strings.arabicNumeralsTitle,
-                            subtitle = "استخدام الأرقام العربية المشرقية (٠١٢٣)",
+                            subtitle = "٠١٢٣٤٥٦٧٨٩",
                             checked = settings.useArabicNumerals,
                             onCheckedChange = onToggleArabicNumerals
                         )
@@ -1373,14 +1362,14 @@ private fun SettingsSourcesSubPage(
     val isAr = language == AppLanguage.ARABIC
     SettingsInfoDocumentSubPage(
         title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
-        subtitle = if (isAr) "المحتوى الإسلامي والخدمات مفتوحة المصدر" else "Islamic sources & open-source attributions",
+        subtitle = null,
         isRaining = isRaining,
         onBack = onBack,
         blocks = if (isAr) {
             listOf(
                 SettingsInfoBlock(
                     eyebrow = "القرآن الكريم والتلاوات",
-                    body = "صفحات ونصوص المصحف: مجمع الملك فهد لطباعة المصحف الشريف (QCF V1) عبر Quran.com API. التفسير: التفسير الميسّر والمختصر في التفسير. التلاوات الصوتية (٣٠ قارئاً مرتّلاً برواية حفص): EveryAyah."
+                    body = "صفحات ونصوص المصحف: مجمع الملك فهد لطباعة المصحف الشريف (QCF V1) عبر Quran.com API. التفسير: التفسير الميسّر، المختصر في التفسير، ابن كثير، السعدي، والطبري (عبر spa5k/tafsir_api). التلاوات الصوتية (٣٠ قارئاً مرتّلاً برواية حفص): EveryAyah."
                 ),
                 SettingsInfoBlock(
                     eyebrow = "الأذكار والأدعية والرقية",
@@ -1399,7 +1388,7 @@ private fun SettingsSourcesSubPage(
             listOf(
                 SettingsInfoBlock(
                     eyebrow = "Quran & Audio",
-                    body = "Mushaf pages and verse text: King Fahd Glorious Quran Printing Complex (QCF V1) via Quran.com API. Tafsir: Al-Muyassar and Al-Mukhtasar. Audio recitations (30 Hafs Murattal reciters): EveryAyah."
+                    body = "Mushaf pages and verse text: King Fahd Glorious Quran Printing Complex (QCF V1) via Quran.com API. Tafsir: Al-Muyassar, Al-Mukhtasar, Ibn Kathir, Al-Sa'di, and Al-Tabari (via spa5k/tafsir_api). Audio recitations (30 Hafs Murattal reciters): EveryAyah."
                 ),
                 SettingsInfoBlock(
                     eyebrow = "Athkar, Dua & Ruqyah",

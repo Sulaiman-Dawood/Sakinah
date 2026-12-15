@@ -1665,7 +1665,7 @@ private fun QuranFavoritesScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
-                                    text = "${ayah.arabicText} ${QuranTextNormalizer.formatAyahMedallion(ayah.numberInSurah)}",
+                                    text = QuranTextNormalizer.formatUthmaniAyahForFont(ayah.arabicText, ayah.numberInSurah),
                                     color = DimensionTokens.SnowWhite,
                                     fontFamily = UthmanicHafsFontFamily,
                                     fontSize = 20.sp,
@@ -4317,6 +4317,7 @@ private fun MushafTafsirSheet(
     var selectedBook by remember(savedProgress.selectedTafsirBook) {
         mutableStateOf(savedProgress.selectedTafsirBook)
     }
+    var showTafsirPicker by remember { mutableStateOf(false) }
     var tafsirText by remember(ayah.key, selectedBook, lang) { mutableStateOf<String?>(null) }
     var loading by remember(ayah.key, selectedBook, lang) { mutableStateOf(true) }
     var hasError by remember(ayah.key, selectedBook, lang) { mutableStateOf(false) }
@@ -4338,69 +4339,116 @@ private fun MushafTafsirSheet(
         contentColor = DimensionTokens.SnowWhite
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 6.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp)
         ) {
             val surahTitle = if (isAr) surah?.basicArabicName else surah?.englishName
-            Text(
-                text = SakinahLocalization.digits("$surahTitle · ${ayah.surahNumber}:${ayah.numberInSurah}", lang, arNums),
-                color = DimensionTokens.SnowWhite,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
 
-            // 5-Tafsir book selector (shows in the app's active language)
-            androidx.compose.foundation.lazy.LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Centered header: Surah · Ayah label + sleek Tafsir book selector pill
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(TafsirBook.entries.size) { idx ->
-                    val book = TafsirBook.entries[idx]
-                    QuickPill(
-                        label = book.localizedName(lang),
-                        selected = selectedBook == book,
-                        onClick = {
-                            selectedBook = book
-                            sheetScope.launch { quranRepo.setSelectedTafsirBook(book) }
-                        }
-                    )
-                }
-            }
-
-            if (!isAr) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(0.75.dp, SheetBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Text(
-                        text = TafsirBook.ENGLISH_DISCLAIMER,
-                        color = DimensionTokens.Ash,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.5.sp
-                    )
-                }
-            }
-
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Text(
-                    text = "${ayah.arabicText} ${QuranTextNormalizer.formatAyahMedallion(ayah.numberInSurah)}",
-                    color = DimensionTokens.SnowWhite,
-                    fontFamily = UthmanicHafsFontFamily,
-                    fontSize = 21.sp,
-                    lineHeight = 36.sp,
-                    modifier = Modifier.fillMaxWidth()
+                    text = SakinahLocalization.digits("$surahTitle · ${ayah.surahNumber}:${ayah.numberInSurah}", lang, arNums),
+                    color = DimensionTokens.Ash,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
                 )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
+                        .background(Color.White.copy(alpha = 0.09f))
+                        .border(1.dp, SheetBorder, RoundedCornerShape(DimensionTokens.RadiusPill))
+                        .clickable { showTafsirPicker = !showTafsirPicker }
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = SakinahIcons.BookOpenText),
+                        contentDescription = null,
+                        tint = DimensionTokens.SnowWhite,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = selectedBook.localizedName(lang),
+                        color = DimensionTokens.SnowWhite,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        painter = painterResource(
+                            id = if (showTafsirPicker) SakinahIcons.CaretUp else SakinahIcons.CaretDown
+                        ),
+                        contentDescription = null,
+                        tint = DimensionTokens.Ash,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                AnimatedVisibility(visible = showTafsirPicker) {
+                    val otherBooks = TafsirBook.entries.filter { it != selectedBook }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(0.75.dp, SheetBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        otherBooks.forEachIndexed { idx, book ->
+                            if (idx > 0) {
+                                HorizontalDivider(thickness = 0.75.dp, color = SheetDivider)
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedBook = book
+                                        showTafsirPicker = false
+                                        sheetScope.launch { quranRepo.setSelectedTafsirBook(book) }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = book.localizedName(lang),
+                                    color = DimensionTokens.Bone,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            HorizontalDivider(thickness = 1.dp, color = SheetDivider)
+            // Framed Quran Ayah card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .border(0.75.dp, SheetBorder, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = QuranTextNormalizer.formatUthmaniAyahForFont(ayah.arabicText, ayah.numberInSurah),
+                        color = DimensionTokens.SnowWhite,
+                        fontFamily = UthmanicHafsFontFamily,
+                        fontSize = 21.sp,
+                        lineHeight = 38.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
 
             when {
                 loading -> {
@@ -4443,9 +4491,11 @@ private fun MushafTafsirSheet(
                         Text(
                             text = tafsirText.orEmpty(),
                             color = DimensionTokens.Bone,
-                            fontSize = if (isAr) 15.5.sp else 14.sp,
-                            lineHeight = if (isAr) 27.sp else 22.sp,
-                            modifier = Modifier.fillMaxWidth()
+                            fontSize = if (isAr) 15.5.sp else 14.5.sp,
+                            lineHeight = if (isAr) 29.sp else 24.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp)
                         )
                     }
                 }

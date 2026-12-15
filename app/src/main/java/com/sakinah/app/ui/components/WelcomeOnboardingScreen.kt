@@ -57,6 +57,7 @@ import androidx.core.content.ContextCompat
 import com.sakinah.app.data.notification.PersistentPrayerService
 import com.sakinah.app.data.quran.MushafFontCache
 import com.sakinah.app.domain.model.AppLanguage
+import com.sakinah.app.domain.model.TafsirBook
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +68,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -78,13 +78,11 @@ import kotlin.math.roundToInt
 @Composable
 fun WelcomeOnboardingScreen(
     language: AppLanguage,
-    persistentNotificationEnabled: Boolean,
     isRaining: Boolean,
     permissionRefreshTrigger: Int,
     onSelectLanguage: (AppLanguage) -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onTogglePersistentNotification: (Boolean) -> Unit,
     onFinish: () -> Unit
 ) {
     val context = LocalContext.current
@@ -94,8 +92,7 @@ fun WelcomeOnboardingScreen(
 
     // Step 2: Recommended offline downloads state
     var mushafDone by remember { mutableStateOf(false) }
-    var arTafsirDone by remember { mutableStateOf(false) }
-    var enTafsirDone by remember { mutableStateOf(false) }
+    var downloadedTafsirs by remember { mutableStateOf<Set<TafsirBook>>(emptySet()) }
     var activeDownloadId by remember { mutableStateOf<String?>(null) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var downloadError by remember { mutableStateOf<String?>(null) }
@@ -110,14 +107,12 @@ fun WelcomeOnboardingScreen(
                 for (p in 1..604) {
                     if (MushafFontCache.isPageAvailableOffline(app, p)) pages++
                 }
-                val tafsirDir = File(app.cacheDir, "sakinah_tafsir_cache")
-                val tafsirFiles = tafsirDir.listFiles().orEmpty()
-                val arCount = tafsirFiles.count { it.name.startsWith("ar_muyassar_") }
-                val enCount = tafsirFiles.count { it.name.startsWith("en_mokhtasar_") }
+                val doneTafsirs = TafsirBook.entries.filter { book ->
+                    isTafsirBookDownloadedOffline(app, book)
+                }.toSet()
                 withContext(Dispatchers.Main) {
                     mushafDone = pages >= 604
-                    arTafsirDone = arCount >= 6000
-                    enTafsirDone = enCount >= 5500
+                    downloadedTafsirs = doneTafsirs
                 }
             }
         }
@@ -152,11 +147,15 @@ fun WelcomeOnboardingScreen(
         downloadProgress = 0.02f
         downloadError = null
         downloadJob = scope.launch {
-            val ok = when (id) {
-                "mushaf_fonts" -> downloadMushafFontsSuspend()
-                "ar_tafsir" -> downloadArabicTafsirAll(context) { downloadProgress = it }
-                "en_tafsir" -> downloadEnglishTafsirAll(context) { downloadProgress = it }
-                else -> false
+            val ok = if (id == "mushaf_fonts") {
+                downloadMushafFontsSuspend()
+            } else {
+                val book = TafsirBook.entries.firstOrNull { "tafsir_${it.id}" == id }
+                if (book != null) {
+                    downloadTafsirBookAll(context, book) { downloadProgress = it }
+                } else {
+                    false
+                }
             }
             activeDownloadId = null
             downloadJob = null
@@ -178,17 +177,14 @@ fun WelcomeOnboardingScreen(
                 if (!downloadMushafFontsSuspend()) allOk = false
                 refreshAssetsKey += 1
             }
-            if (!arTafsirDone && isActive) {
-                activeDownloadId = "ar_tafsir"
-                downloadProgress = 0.05f
-                if (!downloadArabicTafsirAll(context) { downloadProgress = it }) allOk = false
-                refreshAssetsKey += 1
-            }
-            if (!enTafsirDone && isActive) {
-                activeDownloadId = "en_tafsir"
-                downloadProgress = 0.02f
-                if (!downloadEnglishTafsirAll(context) { downloadProgress = it }) allOk = false
-                refreshAssetsKey += 1
+            for (book in TafsirBook.entries) {
+                if (!isActive) break
+                if (!downloadedTafsirs.contains(book)) {
+                    activeDownloadId = "tafsir_${book.id}"
+                    downloadProgress = 0.02f
+                    if (!downloadTafsirBookAll(context, book) { downloadProgress = it }) allOk = false
+                    refreshAssetsKey += 1
+                }
             }
             activeDownloadId = null
             downloadJob = null
@@ -352,9 +348,9 @@ fun WelcomeOnboardingScreen(
 
                     Text(
                         text = if (isAr) {
-                            "مواقيت الصلاة، المصحف الشريف، الأذكار، والقبلة — بدون إعلانات أو تتبع."
+                            "خاص، يعمل بدون إنترنت، وبلا إعلانات."
                         } else {
-                            "Prayer times, the Mushaf, Athkar, and Qibla — private, offline-first, and ad-free."
+                            "Private, offline-first, and ad-free."
                         },
                         color = DimensionTokens.Ash,
                         fontSize = 14.sp,
@@ -405,9 +401,9 @@ fun WelcomeOnboardingScreen(
                         )
                         Text(
                             text = if (isAr) {
-                                "فعّل الأذونات التالية لحساب المواقيت بدقة وتشغيل تنبيهات الأذان في وقتها."
+                                "فعّل الأذونات اللازمة لدقة المواقيت وتنبيهات الأذان."
                             } else {
-                                "Allow these permissions so Sakinah can calculate local times and deliver Adhan alerts reliably on time."
+                                "Enable what you need for accurate times and reliable Adhan alerts."
                             },
                             color = DimensionTokens.Ash,
                             fontSize = 13.5.sp,
@@ -419,8 +415,8 @@ fun WelcomeOnboardingScreen(
                         WelcomePermissionRow(
                             iconRes = SakinahIcons.MapPin,
                             title = if (isAr) "الموقع الجغرافي" else "Location",
-                            subtitle = if (isAr) "لمواقيت الصلاة الدقيقة، القبلة والمساجد القريبة"
-                            else "Accurate local prayer times, Qibla & nearby mosques",
+                            subtitle = if (isAr) "مواقيت الصلاة، القبلة والمساجد"
+                            else "Local prayer times, Qibla & mosques",
                             granted = hasLocation,
                             allowLabel = if (isAr) "سماح" else "Allow",
                             grantedLabel = if (isAr) "مفعّل" else "Allowed",
@@ -430,8 +426,8 @@ fun WelcomeOnboardingScreen(
                         WelcomePermissionRow(
                             iconRes = SakinahIcons.Bell,
                             title = if (isAr) "الإشعارات" else "Notifications",
-                            subtitle = if (isAr) "لتنبيهات الأذان والأذكار والتذكيرات اليومية"
-                            else "For Adhan alerts, Athkar & daily reminders",
+                            subtitle = if (isAr) "الأذان والأذكار والتذكيرات"
+                            else "Adhan, Athkar & daily reminders",
                             granted = hasNotifications,
                             allowLabel = if (isAr) "سماح" else "Allow",
                             grantedLabel = if (isAr) "مفعّل" else "Allowed",
@@ -441,8 +437,8 @@ fun WelcomeOnboardingScreen(
                         WelcomePermissionRow(
                             iconRes = SakinahIcons.Clock,
                             title = if (isAr) "التنبيهات الدقيقة" else "Exact Alarms",
-                            subtitle = if (isAr) "لتشغيل الأذان في الدقيقة المحددة دون تأخير"
-                            else "Deliver prayer alerts on the exact minute",
+                            subtitle = if (isAr) "تشغيل الأذان في وقته الدقيق"
+                            else "Deliver Adhan on the exact minute",
                             granted = hasExactAlarms,
                             allowLabel = if (isAr) "سماح" else "Allow",
                             grantedLabel = if (isAr) "مفعّل" else "Allowed",
@@ -452,8 +448,8 @@ fun WelcomeOnboardingScreen(
                         WelcomePermissionRow(
                             iconRes = SakinahIcons.ShieldCheck,
                             title = if (isAr) "العمل في الخلفية بلا قيود" else "Unrestricted Background Battery",
-                            subtitle = if (isAr) "يحافظ على موثوقية تنبيهات الأذان وتحديثات الصلاة في الخلفية"
-                            else "Keeps Adhan alerts and background prayer updates reliable",
+                            subtitle = if (isAr) "لإبقاء التنبيهات والإشعار الدائم نشطاً"
+                            else "Keep alerts & live prayer bar active",
                             granted = isBatteryUnrestricted,
                             allowLabel = if (isAr) "سماح" else "Allow",
                             grantedLabel = if (isAr) "مفعّل" else "Allowed",
@@ -464,13 +460,12 @@ fun WelcomeOnboardingScreen(
                     }
                 }
             } else {
-                val allRecommendedDone = mushafDone && arTafsirDone && enTafsirDone
                 Column(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 20.dp)
+                        .padding(vertical = 16.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -484,9 +479,9 @@ fun WelcomeOnboardingScreen(
                         )
                         Text(
                             text = if (isAr) {
-                                "ننصح بتنزيل خطوط المصحف والتفاسير الآن للاستمتاع بقراءة القرآن والتفسير دون إنترنت."
+                                "نزّلها الآن لقراءة كاملة وسريعة دون إنترنت."
                             } else {
-                                "We recommend downloading Mushaf fonts and Tafsir now for fast, complete offline reading."
+                                "Download for fast, complete offline reading."
                             },
                             color = DimensionTokens.Ash,
                             fontSize = 13.5.sp,
@@ -523,53 +518,19 @@ fun WelcomeOnboardingScreen(
                             onDownload = { startSingleDownload("mushaf_fonts") },
                             onCancel = ::cancelActiveDownload
                         )
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                        WelcomeAssetRow(
-                            title = if (isAr) "التفسير الميسّر" else "Tafsir Al-Muyassar",
-                            subtitle = if (isAr) "2.4 م.ب · تفسير كامل للقرآن بدون إنترنت" else "2.4 MB · Complete offline Arabic Tafsir",
-                            isDownloaded = arTafsirDone,
-                            isDownloading = activeDownloadId == "ar_tafsir",
-                            progress = if (activeDownloadId == "ar_tafsir") downloadProgress else 0f,
-                            anyDownloading = activeDownloadId != null,
-                            isAr = isAr,
-                            onDownload = { startSingleDownload("ar_tafsir") },
-                            onCancel = ::cancelActiveDownload
-                        )
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                        WelcomeAssetRow(
-                            title = if (isAr) "المختصر في التفسير" else "Al-Mukhtasar Tafsir",
-                            subtitle = if (isAr) "2.8 م.ب · تفسير مختصر كامل بالإنجليزية" else "2.8 MB · Complete offline English Tafsir",
-                            isDownloaded = enTafsirDone,
-                            isDownloading = activeDownloadId == "en_tafsir",
-                            progress = if (activeDownloadId == "en_tafsir") downloadProgress else 0f,
-                            anyDownloading = activeDownloadId != null,
-                            isAr = isAr,
-                            onDownload = { startSingleDownload("en_tafsir") },
-                            onCancel = ::cancelActiveDownload
-                        )
-                    }
-
-                    if (!allRecommendedDone) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(pillShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
-                                .clickable(enabled = activeDownloadId == null) { startDownloadAllRecommended() }
-                                .padding(vertical = 12.dp)
-                        ) {
-                            Text(
-                                text = if (activeDownloadId != null) {
-                                    val pct = (downloadProgress * 100f).roundToInt().coerceIn(0, 100)
-                                    if (isAr) "جاري التنزيل... $pct%" else "Downloading... $pct%"
-                                } else {
-                                    if (isAr) "تنزيل الموارد الموصى بها (~57 م.ب)" else "Download All Recommended (~57 MB)"
-                                },
-                                color = DimensionTokens.SnowWhite,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                        TafsirBook.entries.forEach { book ->
+                            HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                            val rowId = "tafsir_${book.id}"
+                            WelcomeAssetRow(
+                                title = book.localizedName(language),
+                                subtitle = "${book.formattedSize(language)} · ${book.localizedDescription(language)}",
+                                isDownloaded = downloadedTafsirs.contains(book),
+                                isDownloading = activeDownloadId == rowId,
+                                progress = if (activeDownloadId == rowId) downloadProgress else 0f,
+                                anyDownloading = activeDownloadId != null,
+                                isAr = isAr,
+                                onDownload = { startSingleDownload(rowId) },
+                                onCancel = ::cancelActiveDownload
                             )
                         }
                     }
@@ -578,11 +539,41 @@ fun WelcomeOnboardingScreen(
         }
 
         // Bottom CTA
+        val allRecommendedDone = mushafDone && TafsirBook.entries.all { downloadedTafsirs.contains(it) }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
         ) {
+            if (step == 2 && !allRecommendedDone) {
+                val remainingMb = (if (!mushafDone) 52.0 else 0.0) +
+                    TafsirBook.entries.filter { !downloadedTafsirs.contains(it) }.sumOf { it.estimatedSizeMb }
+                val totalMbLabel = remainingMb.roundToInt()
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(pillShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
+                        .clickable(enabled = activeDownloadId == null) { startDownloadAllRecommended() }
+                        .padding(vertical = 13.dp)
+                ) {
+                    Text(
+                        text = if (activeDownloadId != null) {
+                            val pct = (downloadProgress * 100f).roundToInt().coerceIn(0, 100)
+                            if (isAr) "جاري التنزيل... $pct%" else "Downloading... $pct%"
+                        } else {
+                            if (isAr) "تنزيل الكل (~$totalMbLabel م.ب)" else "Download All (~$totalMbLabel MB)"
+                        },
+                        color = DimensionTokens.SnowWhite,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
