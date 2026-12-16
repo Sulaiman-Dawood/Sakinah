@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,6 +80,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -134,10 +137,12 @@ import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.ui.theme.AlarmLocalization
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.QuranLocalization
 import com.sakinah.app.ui.theme.SakinahLocalization
 import com.sakinah.app.ui.theme.SurahNamesFontFamily
 import com.sakinah.app.ui.theme.UthmanicHafsFontFamily
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
@@ -355,7 +360,7 @@ fun QuranPage(
     }
 
     LaunchedEffect(screenMode, isActive) {
-        onDistractionFreeChange(isActive && screenMode == QuranScreenMode.MUSHAF)
+        onDistractionFreeChange(isActive && screenMode != QuranScreenMode.HOME)
     }
 
     DisposableEffect(Unit) {
@@ -727,18 +732,25 @@ private fun QuranHomeScreen(
     }
 
     val isSearching = searchQuery.isNotBlank()
+    val metrics = LocalAdaptiveMetrics.current
 
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
+    ) {
     LazyColumn(
         contentPadding = PaddingValues(
-            top = 24.dp,
-            bottom = if (isAudioActive) 210.dp else 122.dp,
-            start = 18.dp,
-            end = 18.dp
+            top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+            bottom = if (isAudioActive) 200.dp else 112.dp,
+            start = metrics.horizontalPadding,
+            end = metrics.horizontalPadding
         ),
         verticalArrangement = Arrangement.Top,
-        modifier = modifier
-            .fillMaxSize()
+        modifier = Modifier
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
             .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         item(key = "quran_top_header") {
             Column(
@@ -757,8 +769,8 @@ private fun QuranHomeScreen(
                     text = appStrings.tabQuran,
                     color = DimensionTokens.SnowWhite,
                     fontFamily = InterDisplayFontFamily,
-                    fontSize = 42.sp,
-                    lineHeight = 44.sp,
+                    fontSize = metrics.pageTitleSp,
+                    lineHeight = metrics.pageTitleSp * 1.06f,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.sp
                 )
@@ -1529,6 +1541,7 @@ private fun QuranHomeScreen(
         }
         }
     }
+    }
 }
 
 @Composable
@@ -1545,18 +1558,25 @@ private fun QuranFavoritesScreen(
     val lang = settings.language
     val arNums = settings.useArabicNumerals
     val strings = QuranLocalization.strings(lang)
+    val metrics = LocalAdaptiveMetrics.current
 
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
+    ) {
     LazyColumn(
         contentPadding = PaddingValues(
-            top = 24.dp,
-            bottom = 122.dp,
-            start = 18.dp,
-            end = 18.dp
+            top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+            bottom = 24.dp,
+            start = metrics.horizontalPadding,
+            end = metrics.horizontalPadding
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = modifier
-            .fillMaxSize()
+        modifier = Modifier
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
             .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         item(key = "fav_header") {
             Row(
@@ -1680,6 +1700,7 @@ private fun QuranFavoritesScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -1865,6 +1886,9 @@ private fun FullPageMushafScreen(
         }
     }
 
+    val screenConfig = LocalConfiguration.current
+    val isMushafLandscapeOrShort = screenConfig.screenWidthDp > screenConfig.screenHeightDp || screenConfig.screenHeightDp < 520
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1888,6 +1912,9 @@ private fun FullPageMushafScreen(
                         lang = lang,
                         arNums = arNums,
                         chromeVisible = chromeVisible,
+                        audioBarActive = audioState.isActive,
+                        isLandscapeOrShort = isMushafLandscapeOrShort,
+                        allowInternalScroll = true,
                         onTapAyah = handleHoldAyah,
                         onTapEmpty = handleTapCanvas,
                         modifier = Modifier.fillMaxSize()
@@ -1912,11 +1939,18 @@ private fun FullPageMushafScreen(
                             lang = lang,
                             arNums = arNums,
                             chromeVisible = chromeVisible,
+                            audioBarActive = audioState.isActive,
+                            isLandscapeOrShort = isMushafLandscapeOrShort,
+                            allowInternalScroll = false,
                             onTapAyah = handleHoldAyah,
                             onTapEmpty = handleTapCanvas,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(pageHeight)
+                            modifier = if (isMushafLandscapeOrShort) {
+                                Modifier.fillMaxWidth()
+                            } else {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(pageHeight)
+                            }
                         )
                     }
                 }
@@ -1937,6 +1971,7 @@ private fun FullPageMushafScreen(
                     .fillMaxWidth()
                     .background(palette.barBg)
                     .statusBarsPadding()
+                    .displayCutoutPadding()
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Box(
@@ -2436,14 +2471,16 @@ private fun FullPageMushafScreen(
         }
 
         // Slim monochrome audio mini-player docked cleanly above the Mushaf bottom bar while playing
+        val mushafMetrics = LocalAdaptiveMetrics.current
         AnimatedVisibility(
             visible = audioState.isActive,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
+                .adaptiveContentWidth(mushafMetrics.navBarMaxWidth)
                 .navigationBarsPadding()
+                .displayCutoutPadding()
                 .padding(
                     start = 14.dp,
                     end = 14.dp,
@@ -2479,6 +2516,7 @@ private fun FullPageMushafScreen(
                 .fillMaxWidth()
         ) {
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(palette.barBg)
@@ -2489,7 +2527,7 @@ private fun FullPageMushafScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceAround,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .adaptiveContentWidth(mushafMetrics.navBarMaxWidth)
                         .padding(vertical = 8.dp)
                 ) {
                     MushafBottomIconButton(
@@ -2848,6 +2886,9 @@ private fun RealMadaniMushafPage(
     lang: AppLanguage,
     arNums: Boolean,
     chromeVisible: Boolean,
+    audioBarActive: Boolean = false,
+    isLandscapeOrShort: Boolean = false,
+    allowInternalScroll: Boolean = true,
     onTapAyah: (QuranAyah) -> Unit,
     onTapEmpty: () -> Unit,
     modifier: Modifier = Modifier
@@ -2889,6 +2930,7 @@ private fun RealMadaniMushafPage(
     }
 
     BoxWithConstraints(
+        contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .background(palette.bg)
             .clickable(
@@ -2898,13 +2940,31 @@ private fun RealMadaniMushafPage(
             )
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(
-                top = 66.dp,
-                bottom = 90.dp,
-                start = 16.dp,
-                end = 16.dp
-            )
+            .displayCutoutPadding()
     ) {
+        val config = LocalConfiguration.current
+        val rawWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else config.screenWidthDp.toFloat()
+        val rawHeightDp = if (constraints.hasBoundedHeight) maxHeight.value else config.screenHeightDp.toFloat()
+        val effectiveScrollLayout = isLandscapeOrShort || !constraints.hasBoundedHeight
+
+        // Keep top/bottom padding constant regardless of chromeVisible so hiding/showing controls
+        // never stretches or shifts the verses on the page.
+        val topPad = if (effectiveScrollLayout) 68.dp else 74.dp
+        val bottomPad = when {
+            audioBarActive -> 136.dp
+            effectiveScrollLayout -> 78.dp
+            else -> 84.dp
+        }
+        val sidePad = if (rawWidthDp < 360f) 12.dp else 16.dp
+
+        val pageWidthDp = if (effectiveScrollLayout) {
+            minOf(rawWidthDp - sidePad.value * 2f, 640f).coerceAtLeast(220f)
+        } else {
+            minOf(rawWidthDp - sidePad.value * 2f, rawHeightDp * 0.68f, 540f).coerceAtLeast(220f)
+        }
+        val availHeightDp = (rawHeightDp - topPad.value - bottomPad.value).coerceAtLeast(180f)
+        val availWidthPx = with(density) { pageWidthDp.dp.toPx() }.coerceAtLeast(120f)
+
         if (isRenderingPage || slots.isEmpty()) {
             CircularProgressIndicator(
                 color = palette.mutedInk,
@@ -2917,21 +2977,23 @@ private fun RealMadaniMushafPage(
             return@BoxWithConstraints
         }
 
-        val availHeightDp = maxHeight.value
-        val availWidthDp = maxWidth.value
-        val availWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(120f)
-
         val activeFont = pageQcfFont ?: UthmanicHafsFontFamily
-        val targetSp = if (isCenteredOpeningPage) {
-            (availWidthDp / 12.6f).coerceIn(22f, 30f) * fontScale.scaleFactor
-        } else {
-            minOf(availWidthDp / 15.8f, (availHeightDp - 24f) / 22.8f).coerceIn(17f, 25f) * fontScale.scaleFactor
+        val targetSp = when {
+            effectiveScrollLayout -> {
+                (pageWidthDp / if (isCenteredOpeningPage) 13.5f else 15.0f).coerceIn(20f, 34f) * fontScale.scaleFactor
+            }
+            isCenteredOpeningPage -> {
+                (pageWidthDp / 12.6f).coerceIn(20f, 30f) * fontScale.scaleFactor
+            }
+            else -> {
+                minOf(pageWidthDp / 15.6f, (availHeightDp - 24f) / 22.8f).coerceIn(15f, 26f) * fontScale.scaleFactor
+            }
         }
 
         // Measure EVERY verse line at targetSp and derive ONE UNIFORM font size for the whole page.
         // Because QCF V1 glyphs carry Uthman Taha's exact Madani Mushaf widths, every line aligns
         // edge-to-edge with identical letter/word sizing and tight calligraphic spacing.
-        val pageMetrics = remember(slots, availWidthPx, targetSp, activeFont, useQcf) {
+        val pageMetrics = remember(slots, availWidthPx, availHeightDp, targetSp, activeFont, useQcf, effectiveScrollLayout) {
             val probeStyle = TextStyle(
                 fontFamily = activeFont,
                 fontSize = targetSp.sp,
@@ -2980,7 +3042,11 @@ private fun RealMadaniMushafPage(
                     else -> Unit
                 }
             }
-            val uniformSp = (targetSp / maxLineRatio).coerceIn(13f, 32f)
+            var uniformSp = (targetSp / maxLineRatio).coerceIn(13f, 34f)
+            if (!effectiveScrollLayout && !isCenteredOpeningPage && slots.isNotEmpty()) {
+                val maxSpForHeight = ((availHeightDp - 24f) / (slots.size * 1.48f)).coerceAtLeast(13f)
+                if (uniformSp > maxSpForHeight) uniformSp = maxSpForHeight
+            }
             val scale = uniformSp / targetSp
             Pair(uniformSp, fallbackWidths.mapValues { (_, w) -> w * scale })
         }
@@ -2988,10 +3054,24 @@ private fun RealMadaniMushafPage(
         val uniformPageSp = pageMetrics.first
         val fallbackLineWidths = pageMetrics.second
 
+        val scrollModifier = if (effectiveScrollLayout && allowInternalScroll) {
+            Modifier.verticalScroll(rememberScrollState())
+        } else {
+            Modifier
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = if (isCenteredOpeningPage) Arrangement.Center else Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize()
+            verticalArrangement = when {
+                effectiveScrollLayout -> Arrangement.spacedBy((uniformPageSp * 0.38f).dp)
+                isCenteredOpeningPage -> Arrangement.Center
+                else -> Arrangement.SpaceBetween
+            },
+            modifier = Modifier
+                .width(pageWidthDp.dp)
+                .then(if (effectiveScrollLayout) Modifier else Modifier.fillMaxHeight())
+                .then(scrollModifier)
+                .padding(top = topPad, bottom = bottomPad)
         ) {
             if (isCenteredOpeningPage) {
                 val openingSurah = corpus.surah(if (pageNumber == 1) 1 else 2)
@@ -3000,13 +3080,13 @@ private fun RealMadaniMushafPage(
                         surahNumber = openingSurah.number,
                         palette = palette,
                         fontSizeSp = (uniformPageSp * 1.48f),
-                        modifier = Modifier.padding(bottom = if (pageNumber == 1) 26.dp else 14.dp)
+                        modifier = Modifier.padding(bottom = if (pageNumber == 1) 20.dp else 12.dp)
                     )
                     if (pageNumber == 2) {
                         MushafCalligraphicBismillah(
                             palette = palette,
                             heightDp = (uniformPageSp * 1.38f).coerceIn(26f, 40f),
-                            modifier = Modifier.padding(bottom = 14.dp)
+                            modifier = Modifier.padding(bottom = 12.dp)
                         )
                     }
                 }
@@ -3047,7 +3127,7 @@ private fun RealMadaniMushafPage(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(20.dp))
                 Text(
                     text = pageNumText,
                     color = palette.mutedInk,
@@ -3055,8 +3135,74 @@ private fun RealMadaniMushafPage(
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center
                 )
+            } else if (effectiveScrollLayout) {
+                // Landscape / short-screen reading layout: crisp, full-size scrollable lines with zero overlap
+                slots.forEach { slot ->
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                    ) {
+                        when (slot) {
+                            is MadaniSlot.SurahHeader -> {
+                                MushafCalligraphicSurahTitle(
+                                    surahNumber = slot.surah.number,
+                                    palette = palette,
+                                    fontSizeSp = (uniformPageSp * 1.38f)
+                                )
+                            }
+
+                            MadaniSlot.Bismillah -> {
+                                MushafCalligraphicBismillah(
+                                    palette = palette,
+                                    heightDp = (uniformPageSp * 1.24f).coerceIn(24f, 40f)
+                                )
+                            }
+
+                            is MadaniSlot.QcfVerseLine -> {
+                                QcfMushafLineText(
+                                    qcfLine = slot.qcfLine,
+                                    pageFont = activeFont,
+                                    corpus = corpus,
+                                    uniformFontSizeSp = uniformPageSp,
+                                    palette = palette,
+                                    selectedAyahKey = selectedAyahKey,
+                                    onTapAyah = onTapAyah,
+                                    onTapEmpty = onTapEmpty
+                                )
+                            }
+
+                            is MadaniSlot.FallbackVerseLine -> {
+                                val naturalW = fallbackLineWidths[slot.line.lineNumber] ?: availWidthPx
+                                val shouldCenter = slot.tokens.size <= 3 ||
+                                    (slot.endsSurah && naturalW < availWidthPx * 0.72f) ||
+                                    naturalW < availWidthPx * 0.54f
+                                FallbackJustifiedLineRow(
+                                    tokens = slot.tokens,
+                                    corpus = corpus,
+                                    uniformFontSizeSp = uniformPageSp,
+                                    palette = palette,
+                                    selectedAyahKey = selectedAyahKey,
+                                    centered = shouldCenter,
+                                    onTapAyah = onTapAyah,
+                                    onTapEmpty = onTapEmpty
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = pageNumText,
+                    color = palette.mutedInk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             } else {
-                // Standard 15-Line King Fahd Madani Mushaf Page — uniform font size, authentic QCF calligraphy
+                // Standard Portrait 15-Line King Fahd Madani Mushaf Page — uniform font size, authentic QCF calligraphy
                 Column(
                     verticalArrangement = Arrangement.SpaceEvenly,
                     horizontalAlignment = Alignment.CenterHorizontally,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,7 @@ fun SakinahGlassCard(
     @DrawableRes titleIcon: Int? = null,
     headerTrailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 20.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(modifier = modifier) {
@@ -59,7 +61,7 @@ fun SakinahGlassCard(
                     shape = GlassCardShape
                 )
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 22.dp, vertical = 20.dp)
+                .padding(contentPadding)
         ) {
             if (title != null) {
                 Row(

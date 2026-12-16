@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,7 +67,9 @@ import com.sakinah.app.ui.theme.AlarmLocalization
 import com.sakinah.app.ui.theme.AlarmStrings
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -173,13 +176,24 @@ fun AlarmsPage(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val metrics = LocalAdaptiveMetrics.current
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize()
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .adaptiveContentWidth(metrics.contentMaxWidth)
+                .fillMaxHeight()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(top = 22.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+                .padding(
+                    top = if (metrics.isCompactHeight) 16.dp else 22.dp,
+                    bottom = 24.dp,
+                    start = metrics.horizontalPadding,
+                    end = metrics.horizontalPadding
+                ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Unified Sub-Page Header

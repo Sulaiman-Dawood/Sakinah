@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 
 private val SettingsPillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
 private val SettingsIconBadgeShape = RoundedCornerShape(10.dp)
@@ -59,23 +63,36 @@ internal fun SettingsSubPageScaffold(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit
 ) {
-    LazyColumn(
-        state = listState,
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 22.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+    val metrics = LocalAdaptiveMetrics.current
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
     ) {
-        item(key = "subpage_header") {
-            SettingsSubPageHeader(
-                title = title,
-                subtitle = subtitle,
-                onBack = onBack,
-                trailing = trailing
-            )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .adaptiveContentWidth(metrics.contentMaxWidth)
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                top = if (metrics.isCompactHeight) 16.dp else 22.dp,
+                bottom = 32.dp,
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            item(key = "subpage_header") {
+                SettingsSubPageHeader(
+                    title = title,
+                    subtitle = subtitle,
+                    onBack = onBack,
+                    trailing = trailing
+                )
+            }
+            content()
         }
-        content()
     }
 }
 

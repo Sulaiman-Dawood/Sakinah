@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -48,7 +50,9 @@ import com.sakinah.app.domain.model.PrayerLocation
 import com.sakinah.app.domain.model.QiblaInfo
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -88,12 +92,24 @@ fun QiblaPage(
     val deltaFromStraight = abs(((relativeAngle + 180f) % 360f) - 180f)
     val isAligned = compassAzimuth != null && deltaFromStraight <= 8f
 
+    val metrics = LocalAdaptiveMetrics.current
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
+    ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
+        modifier = Modifier
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .padding(
+                top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+                bottom = 24.dp,
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding
+            ),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // Minimal < back button + title
@@ -245,9 +261,9 @@ fun QiblaPage(
                 // Sophisticated 72-tick precision compass dial with Kaaba perimeter marker
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(268.dp)
+                    modifier = Modifier.size(metrics.compassDialSize)
                 ) {
-                    Canvas(modifier = Modifier.size(268.dp)) {
+                    Canvas(modifier = Modifier.size(metrics.compassDialSize)) {
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val outerRadius = size.minDimension / 2f - 18.dp.toPx()
                         val tickOuterRadius = outerRadius - 4.dp.toPx()
@@ -474,5 +490,6 @@ fun QiblaPage(
                 )
             }
         }
+    }
     }
 }

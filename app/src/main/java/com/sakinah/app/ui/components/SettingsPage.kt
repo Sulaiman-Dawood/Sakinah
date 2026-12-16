@@ -6,13 +6,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -60,8 +63,10 @@ import com.sakinah.app.domain.prayer.HijriDateFormatter
 import com.sakinah.app.ui.theme.AlarmLocalization
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.QuranLocalization
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -124,6 +129,7 @@ fun SettingsPage(
     resetToRootTrigger: Int = 0,
     scrollToLocationTrigger: Int = 0,
     openNotificationsTrigger: Int = 0,
+    onSubPageOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -148,6 +154,13 @@ fun SettingsPage(
         if (openNotificationsTrigger > 0) {
             activeSubPage = SettingsSubPage.NOTIFICATIONS
         }
+    }
+
+    LaunchedEffect(isActive, activeSubPage) {
+        onSubPageOpenChange(isActive && activeSubPage != SettingsSubPage.NONE)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onSubPageOpenChange(false) }
     }
 
     BackHandler(enabled = isActive && activeSubPage != SettingsSubPage.NONE) {
@@ -344,12 +357,24 @@ private fun SettingsOverviewPage(
         append(dig(settings.timeFormatPreference.localizedLabel(lang)))
     }
 
+    val metrics = LocalAdaptiveMetrics.current
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
+    ) {
     LazyColumn(
         state = listState,
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+        modifier = Modifier
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(
+            top = if (metrics.isCompactHeight) 18.dp else 28.dp,
+            bottom = 112.dp,
+            start = metrics.horizontalPadding,
+            end = metrics.horizontalPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item(key = "settings_root_header") {
@@ -366,8 +391,8 @@ private fun SettingsOverviewPage(
                     text = strings.settingsTitle,
                     color = DimensionTokens.SnowWhite,
                     fontFamily = InterDisplayFontFamily,
-                    fontSize = 42.sp,
-                    lineHeight = 46.sp,
+                    fontSize = metrics.pageTitleSp,
+                    lineHeight = metrics.pageTitleSp * 1.06f,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.sp
                 )
@@ -483,6 +508,7 @@ private fun SettingsOverviewPage(
                 )
             }
         }
+    }
     }
 }
 

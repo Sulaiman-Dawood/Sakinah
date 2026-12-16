@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -98,7 +99,9 @@ import com.sakinah.app.ui.sheets.CitiesSheet
 import com.sakinah.app.ui.sky.RealisticSkyBackground
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import java.util.Locale
 
 private enum class SakinahPage {
@@ -138,6 +141,9 @@ fun SakinahApp(
     var quranResetTrigger by remember { mutableIntStateOf(0) }
     var settingsResetTrigger by remember { mutableIntStateOf(0) }
     var quranDistractionFree by remember { mutableStateOf(false) }
+    var athkarSubPageOpen by remember { mutableStateOf(false) }
+    var moreSubPageOpen by remember { mutableStateOf(false) }
+    var settingsSubPageOpen by remember { mutableStateOf(false) }
 
     // Cross-tab deep-link triggers
     var moreTargetSubPage by remember { mutableStateOf(MoreSubPage.NONE) }
@@ -320,21 +326,44 @@ fun SakinahApp(
                     ) {
                         when (page) {
                             SakinahPage.HOME -> {
+                                val metrics = LocalAdaptiveMetrics.current
                                 BoxWithConstraints(
+                                    contentAlignment = Alignment.TopCenter,
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .statusBarsPadding()
                                 ) {
                                     val density = LocalDensity.current
+                                    val isWideSideBySide = maxWidth >= 680.dp && maxWidth > maxHeight
+                                    // Reserve space for the floating bottom nav bar + gesture bar (~108dp)
+                                    val usableAboveNavDp = (maxHeight - 108.dp).coerceAtLeast(320.dp)
+                                    val homeCompactLevel = when {
+                                        isWideSideBySide -> if (usableAboveNavDp < 440.dp) 2 else if (usableAboveNavDp < 500.dp) 1 else 0
+                                        usableAboveNavDp < 580.dp -> 2
+                                        usableAboveNavDp < 700.dp -> 1
+                                        else -> 0
+                                    }
+                                    val topPadDp = when {
+                                        isWideSideBySide -> 12.dp
+                                        homeCompactLevel == 2 -> 10.dp
+                                        homeCompactLevel == 1 -> 16.dp
+                                        else -> 30.dp
+                                    }
+                                    val sectionGapDp = when (homeCompactLevel) {
+                                        2 -> 10.dp
+                                        1 -> 14.dp
+                                        else -> 20.dp
+                                    }
+                                    val homeMaxWidth = if (isWideSideBySide) 820.dp else metrics.contentMaxWidth
                                     val viewportHeightPx = with(density) { maxHeight.toPx() }
-                                    val topPadPx = with(density) { 34.dp.toPx() }
-                                    val itemGapPx = with(density) { 20.dp.toPx() }
+                                    val topPadPx = with(density) { topPadDp.toPx() }
+                                    val itemGapPx = with(density) { sectionGapDp.toPx() }
                                     var aboveFoldHeightPx by remember { mutableIntStateOf(0) }
 
                                     val extraGapPx = if (aboveFoldHeightPx > 0) {
                                         (viewportHeightPx - topPadPx - itemGapPx - aboveFoldHeightPx).coerceAtLeast(0f)
                                     } else {
-                                        with(density) { 96.dp.toPx() }
+                                        with(density) { if (homeCompactLevel > 0) 16.dp.toPx() else 96.dp.toPx() }
                                     }
                                     val extraGapDp = with(density) { extraGapPx.toDp() }
 
@@ -357,56 +386,110 @@ fun SakinahApp(
                                     LazyColumn(
                                         state = listState,
                                         contentPadding = PaddingValues(
-                                            top = 34.dp,
-                                            bottom = (128.dp - extraGapDp).coerceAtLeast(24.dp),
-                                            start = 18.dp,
-                                            end = 18.dp
+                                            top = topPadDp,
+                                            bottom = (128.dp - extraGapDp).coerceAtLeast(112.dp),
+                                            start = metrics.horizontalPadding,
+                                            end = metrics.horizontalPadding
                                         ),
-                                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                                        modifier = Modifier.fillMaxSize()
+                                        verticalArrangement = Arrangement.spacedBy(sectionGapDp),
+                                        modifier = Modifier
+                                            .adaptiveContentWidth(homeMaxWidth)
+                                            .fillMaxHeight()
                                     ) {
                                         item(key = "above_the_fold") {
                                             Column(modifier = Modifier.fillMaxWidth()) {
-                                                Column(
-                                                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .onSizeChanged { aboveFoldHeightPx = it.height }
-                                                ) {
-                                                    MinimalPrayerHero(
-                                                        state = state,
-                                                        countdownActivePrayerFlow = viewModel.countdownActivePrayer,
-                                                        onOpenLocationSettings = {
-                                                            navigateToTab(SakinahPage.SETTINGS)
-                                                            scrollToLocationTrigger += 1
+                                                if (isWideSideBySide) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(min = (usableAboveNavDp - topPadDp).coerceAtLeast(360.dp))
+                                                            .onSizeChanged { aboveFoldHeightPx = it.height }
+                                                    ) {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            MinimalPrayerHero(
+                                                                state = state,
+                                                                countdownActivePrayerFlow = viewModel.countdownActivePrayer,
+                                                                compactLevel = homeCompactLevel,
+                                                                centered = true,
+                                                                onOpenLocationSettings = {
+                                                                    navigateToTab(SakinahPage.SETTINGS)
+                                                                    scrollToLocationTrigger += 1
+                                                                }
+                                                            )
                                                         }
-                                                    )
-
-                                                    HorizontalDivider(
-                                                        thickness = 1.dp,
-                                                        color = DimensionTokens.HairlineDivider
-                                                    )
-
-                                                    PrayerScheduleCard(
-                                                        schedule = state.schedule,
-                                                        now = state.now,
-                                                        isnaSchedule = state.isnaSchedule,
-                                                        activeInfo = state.activePrayer,
-                                                        language = lang,
-                                                        use24HourFormat = state.settings.use24HourFormat,
-                                                        useArabicNumerals = arNums,
-                                                        notificationsEnabled = state.settings.notificationsEnabled,
-                                                        enabledAlerts = state.settings.enabledPrayerAlerts,
-                                                        isRaining = isRaining,
-                                                        showTomorrowToggle = false,
-                                                        viewingTomorrow = false,
-                                                        onSelectTomorrow = {},
-                                                        showSupererogatory = state.settings.showSupererogatoryPrayers,
-                                                        onToggleAlert = { prayer ->
-                                                            onRequestNotificationPermission()
-                                                            viewModel.togglePrayerAlert(prayer)
+                                                        Box(modifier = Modifier.weight(1f)) {
+                                                            PrayerScheduleCard(
+                                                                schedule = state.schedule,
+                                                                now = state.now,
+                                                                isnaSchedule = state.isnaSchedule,
+                                                                activeInfo = state.activePrayer,
+                                                                language = lang,
+                                                                use24HourFormat = state.settings.use24HourFormat,
+                                                                useArabicNumerals = arNums,
+                                                                notificationsEnabled = state.settings.notificationsEnabled,
+                                                                enabledAlerts = state.settings.enabledPrayerAlerts,
+                                                                isRaining = isRaining,
+                                                                showTomorrowToggle = false,
+                                                                viewingTomorrow = false,
+                                                                onSelectTomorrow = {},
+                                                                showSupererogatory = state.settings.showSupererogatoryPrayers,
+                                                                compactLevel = homeCompactLevel,
+                                                                onToggleAlert = { prayer ->
+                                                                    onRequestNotificationPermission()
+                                                                    viewModel.togglePrayerAlert(prayer)
+                                                                }
+                                                            )
                                                         }
-                                                    )
+                                                    }
+                                                } else {
+                                                    Column(
+                                                        verticalArrangement = Arrangement.spacedBy(sectionGapDp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .onSizeChanged { aboveFoldHeightPx = it.height }
+                                                    ) {
+                                                        MinimalPrayerHero(
+                                                            state = state,
+                                                            countdownActivePrayerFlow = viewModel.countdownActivePrayer,
+                                                            compactLevel = homeCompactLevel,
+                                                            onOpenLocationSettings = {
+                                                                navigateToTab(SakinahPage.SETTINGS)
+                                                                scrollToLocationTrigger += 1
+                                                            }
+                                                        )
+
+                                                        HorizontalDivider(
+                                                            thickness = 1.dp,
+                                                            color = DimensionTokens.HairlineDivider
+                                                        )
+
+                                                        PrayerScheduleCard(
+                                                            schedule = state.schedule,
+                                                            now = state.now,
+                                                            isnaSchedule = state.isnaSchedule,
+                                                            activeInfo = state.activePrayer,
+                                                            language = lang,
+                                                            use24HourFormat = state.settings.use24HourFormat,
+                                                            useArabicNumerals = arNums,
+                                                            notificationsEnabled = state.settings.notificationsEnabled,
+                                                            enabledAlerts = state.settings.enabledPrayerAlerts,
+                                                            isRaining = isRaining,
+                                                            showTomorrowToggle = false,
+                                                            viewingTomorrow = false,
+                                                            onSelectTomorrow = {},
+                                                            showSupererogatory = state.settings.showSupererogatoryPrayers,
+                                                            compactLevel = homeCompactLevel,
+                                                            onToggleAlert = { prayer ->
+                                                                onRequestNotificationPermission()
+                                                                viewModel.togglePrayerAlert(prayer)
+                                                            }
+                                                        )
+                                                    }
                                                 }
                                                 if (extraGapDp > 0.dp) {
                                                     Spacer(modifier = Modifier.height(extraGapDp))
@@ -505,7 +588,8 @@ fun SakinahApp(
                                     openCollectionIdRequest = athkarTargetCollectionId,
                                     openCollectionTrigger = athkarCollectionTrigger,
                                     returnOnSubPageBack = athkarReturnOnSubPageBack,
-                                    onExitToPreviousTab = ::popBackTab
+                                    onExitToPreviousTab = ::popBackTab,
+                                    onSubPageOpenChange = { athkarSubPageOpen = it }
                                 )
                             }
 
@@ -555,7 +639,8 @@ fun SakinahApp(
                                     targetSubPageTrigger = moreSubPageTrigger,
                                     returnOnSubPageBack = moreReturnOnSubPageBack,
                                     onExitToPreviousTab = ::popBackTab,
-                                    onOpenSleepAthkar = { navigateToAthkarCollection("sleep") }
+                                    onOpenSleepAthkar = { navigateToAthkarCollection("sleep") },
+                                    onSubPageOpenChange = { moreSubPageOpen = it }
                                 )
                             }
 
@@ -570,6 +655,7 @@ fun SakinahApp(
                                     resetToRootTrigger = settingsResetTrigger,
                                     scrollToLocationTrigger = scrollToLocationTrigger,
                                     openNotificationsTrigger = openAlarmsTrigger,
+                                    onSubPageOpenChange = { settingsSubPageOpen = it },
                                     onSelectLanguage = viewModel::setLanguage,
                                     onToggleArabicNumerals = viewModel::setUseArabicNumerals,
                                     onToggle24Hour = viewModel::setUse24HourFormat,
@@ -673,44 +759,48 @@ fun SakinahApp(
                 }
             }
 
-            // 4. 5-Tab Dimension Floating Frosted Nav Bar (auto-hides during onboarding & Mushaf Distraction-Free Mode)
-            AnimatedVisibility(
-                visible = settingsLoaded && !showOnboarding && !quranDistractionFree,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
-                DimensionFloatingNavBar(
-                    language = lang,
-                    activePage = activePage,
-                    onSelectPage = { target ->
-                        when (target) {
-                            SakinahPage.MORE -> {
-                                moreTargetSubPage = MoreSubPage.NONE
-                                moreReturnOnSubPageBack = false
-                                moreSubPageTrigger += 1
+            // 4. 5-Tab Dimension Floating Frosted Nav Bar (auto-hides immediately during onboarding & on any sub-page)
+            val anySubPageOpen = when (activePage) {
+                SakinahPage.ATHKAR -> athkarSubPageOpen
+                SakinahPage.QURAN -> quranDistractionFree
+                SakinahPage.MORE -> moreSubPageOpen
+                SakinahPage.SETTINGS -> settingsSubPageOpen
+                SakinahPage.HOME -> false
+            }
+            if (settingsLoaded && !showOnboarding && !anySubPageOpen) {
+                Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                    DimensionFloatingNavBar(
+                        language = lang,
+                        activePage = activePage,
+                        onSelectPage = { target ->
+                            when (target) {
+                                SakinahPage.MORE -> {
+                                    moreTargetSubPage = MoreSubPage.NONE
+                                    moreReturnOnSubPageBack = false
+                                    moreSubPageTrigger += 1
+                                }
+                                SakinahPage.ATHKAR -> {
+                                    athkarTargetCollectionId = null
+                                    athkarReturnOnSubPageBack = false
+                                    athkarCollectionTrigger = 0
+                                    athkarResetTrigger += 1
+                                }
+                                SakinahPage.QURAN -> {
+                                    openMushafTrigger = 0
+                                    openKhatmahTrigger = 0
+                                    openRecitersTrigger = 0
+                                    quranReturnOnSubPageBack = false
+                                    quranResetTrigger += 1
+                                }
+                                SakinahPage.SETTINGS -> {
+                                    settingsResetTrigger += 1
+                                }
+                                else -> Unit
                             }
-                            SakinahPage.ATHKAR -> {
-                                athkarTargetCollectionId = null
-                                athkarReturnOnSubPageBack = false
-                                athkarCollectionTrigger = 0
-                                athkarResetTrigger += 1
-                            }
-                            SakinahPage.QURAN -> {
-                                openMushafTrigger = 0
-                                openKhatmahTrigger = 0
-                                openRecitersTrigger = 0
-                                quranReturnOnSubPageBack = false
-                                quranResetTrigger += 1
-                            }
-                            SakinahPage.SETTINGS -> {
-                                settingsResetTrigger += 1
-                            }
-                            else -> Unit
+                            navigateToTab(target)
                         }
-                        navigateToTab(target)
-                    }
-                )
+                    )
+                }
             }
         }
 
@@ -761,6 +851,8 @@ private fun KeepAliveTabLayer(
 private fun MinimalPrayerHero(
     state: SakinahUiState,
     countdownActivePrayerFlow: kotlinx.coroutines.flow.StateFlow<ActivePrayerInfo>,
+    compactLevel: Int = 0,
+    centered: Boolean = false,
     onOpenLocationSettings: () -> Unit
 ) {
     val activePrayer by countdownActivePrayerFlow.collectAsStateWithLifecycle()
@@ -810,7 +902,7 @@ private fun MinimalPrayerHero(
     val tnumDisplayStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum", shadow = heroDisplayShadow)
 
     Column(
-        horizontalAlignment = Alignment.Start,
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
@@ -860,7 +952,13 @@ private fun MinimalPrayerHero(
             )
         }
 
-        Spacer(modifier = Modifier.height(22.dp))
+        val metrics = LocalAdaptiveMetrics.current
+        val countdownSp = when (compactLevel) {
+            2 -> 42.sp
+            1 -> if (metrics.isSmallPhone) 48.sp else 56.sp
+            else -> metrics.heroCountdownSp
+        }
+        Spacer(modifier = Modifier.height(when (compactLevel) { 2 -> 8.dp; 1 -> 12.dp; else -> 22.dp }))
 
         // Keep HH:MM:SS digits LTR even when whole screen is RTL
         val countdownText = SakinahLocalization.digits(
@@ -873,15 +971,17 @@ private fun MinimalPrayerHero(
                 text = countdownText,
                 color = DimensionTokens.SnowWhite,
                 fontFamily = InterDisplayFontFamily,
-                fontSize = 68.sp,
-                lineHeight = 68.sp,
+                fontSize = countdownSp,
+                lineHeight = countdownSp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.sp,
+                maxLines = 1,
+                softWrap = false,
                 style = tnumDisplayStyle
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (compactLevel == 2) 4.dp else 8.dp))
 
         val formattedTargetTime = SakinahLocalization.formatTime(
             time = activeIqamah?.iqamahTime ?: activePrayer.nextPrayerTime,
@@ -895,6 +995,11 @@ private fun MinimalPrayerHero(
         } else {
             "${strings.untilPrefix} ${nextPrayer.localizedName(lang)}"
         }
+        val subtitleSp = when {
+            compactLevel == 2 -> 14.5.sp
+            metrics.isSmallPhone || compactLevel == 1 -> 16.sp
+            else -> 18.sp
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -902,21 +1007,26 @@ private fun MinimalPrayerHero(
             Text(
                 text = subtitlePrefix,
                 color = DimensionTokens.SnowWhite,
-                fontSize = 18.sp,
+                fontSize = subtitleSp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.sp,
-                style = heroStyle
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = heroStyle,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Text(
                 text = "·  $formattedTargetTime",
                 color = DimensionTokens.SnowWhite,
-                fontSize = 18.sp,
+                fontSize = subtitleSp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
                 style = tnumStyle
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(when (compactLevel) { 2 -> 8.dp; 1 -> 12.dp; else -> 16.dp }))
 
         // Prayer-window (or Iqamah-window) elapsed progress bar
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1459,23 +1569,26 @@ private fun DimensionFloatingNavBar(
 ) {
     val isAr = language == AppLanguage.ARABIC
     val strings = SakinahLocalization.strings(language)
+    val metrics = LocalAdaptiveMetrics.current
     val navShape = RoundedCornerShape(DimensionTokens.RadiusFloatingNav)
+    val outerHorizontal = if (metrics.isSmallPhone) 10.dp else 14.dp
 
     Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = outerHorizontal, vertical = 12.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
-                .fillMaxWidth()
+                .adaptiveContentWidth(metrics.navBarMaxWidth)
                 .clip(navShape)
                 .background(DimensionTokens.FloatingNavSurface)
                 .border(1.dp, DimensionTokens.HairlineBorder, navShape)
-                .padding(horizontal = 6.dp, vertical = 7.dp)
+                .padding(horizontal = if (metrics.isSmallPhone) 4.dp else 6.dp, vertical = 7.dp)
         ) {
             StackedNavSlot(
                 label = if (isAr) "الرئيسية" else "Home",
@@ -1524,7 +1637,9 @@ private fun StackedNavSlot(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val metrics = LocalAdaptiveMetrics.current
     val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
+    val pillWidth = if (metrics.isSmallPhone) 40.dp else 46.dp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -1536,7 +1651,7 @@ private fun StackedNavSlot(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .width(46.dp)
+                .width(pillWidth)
                 .height(30.dp)
                 .clip(pillShape)
                 .background(

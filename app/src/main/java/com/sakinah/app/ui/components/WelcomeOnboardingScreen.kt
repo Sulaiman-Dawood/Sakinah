@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,6 +61,8 @@ import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.domain.model.TafsirBook
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -238,14 +241,20 @@ fun WelcomeOnboardingScreen(
         }
     }
 
+    val metrics = LocalAdaptiveMetrics.current
     val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
 
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = metrics.horizontalPadding, vertical = if (metrics.isCompactHeight) 12.dp else 18.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         // Top bar: Language Switcher + Step Dots
@@ -337,8 +346,8 @@ fun WelcomeOnboardingScreen(
                         text = if (isAr) "أهلاً بك في سكينة" else "Welcome to Sakinah",
                         color = DimensionTokens.SnowWhite,
                         fontFamily = InterDisplayFontFamily,
-                        fontSize = 30.sp,
-                        lineHeight = 36.sp,
+                        fontSize = if (metrics.isSmallPhone) 26.sp else 30.sp,
+                        lineHeight = if (metrics.isSmallPhone) 32.sp else 36.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 0.sp,
                         textAlign = TextAlign.Center
@@ -631,6 +640,7 @@ fun WelcomeOnboardingScreen(
                 )
             }
         }
+    }
     }
 }
 

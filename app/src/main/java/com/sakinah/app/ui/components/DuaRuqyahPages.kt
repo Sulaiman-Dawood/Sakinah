@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,7 +64,9 @@ import com.sakinah.app.domain.model.RuqyahCollection
 import com.sakinah.app.domain.model.SupplicationEntry
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 
 @DrawableRes
 private fun duaRuqyahIcon(key: String): Int = when (key) {
@@ -128,12 +132,24 @@ fun DuaPage(
                 }
             }
 
+            val metrics = LocalAdaptiveMetrics.current
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .adaptiveContentWidth(metrics.contentMaxWidth)
+                    .fillMaxHeight()
                     .statusBarsPadding()
+                    .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+                    .padding(
+                        top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+                        bottom = 24.dp,
+                        start = metrics.horizontalPadding,
+                        end = metrics.horizontalPadding
+                    ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Header: Back + Dua
@@ -237,6 +253,7 @@ fun DuaPage(
                         }
                     }
                 }
+            }
             }
         } else {
             val idx = (indexMap[active.id] ?: 0).coerceIn(0, active.items.lastIndex)
@@ -381,12 +398,24 @@ fun RuqyahPage(
             val readingList = remember { DuaRuqyahCatalog.ruqyahCollections.take(4) }
             val versesCollection = remember { DuaRuqyahCatalog.ruqyahCollections.last() }
 
+            val metrics = LocalAdaptiveMetrics.current
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .adaptiveContentWidth(metrics.contentMaxWidth)
+                    .fillMaxHeight()
                     .statusBarsPadding()
+                    .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+                    .padding(
+                        top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+                        bottom = 24.dp,
+                        start = metrics.horizontalPadding,
+                        end = metrics.horizontalPadding
+                    ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Header: Back + Ruqyah + Info
@@ -485,6 +514,7 @@ fun RuqyahPage(
                         )
                     }
                 }
+            }
             }
         } else {
             val idx = (indexMap[active.id] ?: 0).coerceIn(0, active.items.lastIndex)
@@ -680,7 +710,8 @@ private fun SupplicationCardReaderView(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(top = 24.dp, bottom = 112.dp, start = 18.dp, end = 18.dp),
+            .navigationBarsPadding()
+            .padding(top = 24.dp, bottom = 24.dp, start = 18.dp, end = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header: Back + Title + Reset

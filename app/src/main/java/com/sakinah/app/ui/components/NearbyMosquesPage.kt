@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -48,7 +50,9 @@ import com.sakinah.app.domain.model.AppLanguage
 import com.sakinah.app.domain.model.PrayerLocation
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import java.util.Locale
 
 /**
@@ -117,12 +121,24 @@ fun NearbyMosquesPage(
         openInMapApp(geoUri, fallbackUrl)
     }
 
+    val metrics = LocalAdaptiveMetrics.current
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
+    ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
+        modifier = Modifier
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .padding(
+                top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+                bottom = 24.dp,
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding
+            ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Header: Back + Title + Map + Refresh
@@ -367,5 +383,6 @@ fun NearbyMosquesPage(
                 }
             }
         }
+    }
     }
 }

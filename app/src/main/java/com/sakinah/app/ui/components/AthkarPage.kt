@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -63,7 +65,9 @@ import com.sakinah.app.domain.model.AthkarGroup
 import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 
 /**
  * Khairah-inspired Athkar experience styled in Sakinah's pure achromatic Dimension frosted glass:
@@ -83,6 +87,7 @@ fun AthkarPage(
     openCollectionTrigger: Int = 0,
     returnOnSubPageBack: Boolean = false,
     onExitToPreviousTab: () -> Unit = {},
+    onSubPageOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -120,6 +125,13 @@ fun AthkarPage(
 
     val openCollection = remember(openCollectionId) {
         AthkarCatalog.collections.firstOrNull { it.id == openCollectionId }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isActive, openCollection) {
+        onSubPageOpenChange(isActive && openCollection != null)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onSubPageOpenChange(false) }
     }
 
     fun handleCollectionBack() {
@@ -253,11 +265,23 @@ private fun AthkarIndexView(
         }
     }
 
+    val metrics = LocalAdaptiveMetrics.current
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize()
+    ) {
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(
+            top = if (metrics.isCompactHeight) 18.dp else 28.dp,
+            bottom = 112.dp,
+            start = metrics.horizontalPadding,
+            end = metrics.horizontalPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "athkar_header") {
@@ -274,8 +298,8 @@ private fun AthkarIndexView(
                     text = strings.athkarTitle,
                     color = DimensionTokens.SnowWhite,
                     fontFamily = InterDisplayFontFamily,
-                    fontSize = 44.sp,
-                    lineHeight = 46.sp,
+                    fontSize = metrics.pageTitleSp,
+                    lineHeight = metrics.pageTitleSp * 1.06f,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.sp
                 )
@@ -411,6 +435,7 @@ private fun AthkarIndexView(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -453,7 +478,8 @@ private fun AthkarReaderView(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(top = 24.dp, bottom = 112.dp, start = 18.dp, end = 18.dp),
+            .navigationBarsPadding()
+            .padding(top = 24.dp, bottom = 24.dp, start = 18.dp, end = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Minimal < back header + Collection Title + Reset

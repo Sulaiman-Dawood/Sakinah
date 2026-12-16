@@ -74,14 +74,21 @@ fun PrayerScheduleCard(
     onSelectTomorrow: (Boolean) -> Unit = {},
     tomorrowHijriLabel: String? = null,
     showSupererogatory: Boolean = false,
-    showNotificationControls: Boolean = false
+    showNotificationControls: Boolean = false,
+    compactLevel: Int = 0
 ) {
     val strings = SakinahLocalization.strings(language)
     val isAr = language == AppLanguage.ARABIC
     val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+    val cardInnerPadding = when (compactLevel) {
+        2 -> androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+        1 -> androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        else -> androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 16.dp)
+    }
 
     SakinahGlassCard(
         isRaining = isRaining,
+        contentPadding = cardInnerPadding,
         modifier = modifier
     ) {
         if (showTomorrowToggle) {
@@ -278,13 +285,33 @@ fun PrayerScheduleCard(
                 val isPassed = !viewingTomorrow && !isNext && !entry.time.isAfter(now)
                 val alertOn = notificationsEnabled && entry.name in enabledAlerts
                 val rowShape = RoundedCornerShape(DimensionTokens.RadiusUi)
+                val rowMinHeight = when (compactLevel) {
+                    2 -> 36.dp
+                    1 -> 46.dp
+                    else -> 54.dp
+                }
+                val rowVertPad = when (compactLevel) {
+                    2 -> 5.dp
+                    1 -> 8.dp
+                    else -> 12.dp
+                }
+                val prayerTextSp = when (compactLevel) {
+                    2 -> 14.sp
+                    1 -> 15.sp
+                    else -> 16.sp
+                }
+                val timeTextSp = when (compactLevel) {
+                    2 -> 13.5.sp
+                    1 -> 14.5.sp
+                    else -> 15.sp
+                }
 
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp)
+                            .heightIn(min = rowMinHeight)
                             .clip(rowShape)
                             .background(
                                 if (isNext) Color.White.copy(alpha = 0.11f) else Color.Transparent
@@ -296,7 +323,7 @@ fun PrayerScheduleCard(
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .padding(horizontal = 12.dp, vertical = rowVertPad)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -333,7 +360,7 @@ fun PrayerScheduleCard(
                                     isPassed -> DimensionTokens.Bone.copy(alpha = 0.44f)
                                     else -> DimensionTokens.Bone
                                 },
-                                fontSize = 16.sp,
+                                fontSize = prayerTextSp,
                                 fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium
                             )
 
@@ -355,7 +382,7 @@ fun PrayerScheduleCard(
                                 isPassed -> DimensionTokens.Bone.copy(alpha = 0.44f)
                                 else -> DimensionTokens.Bone
                             },
-                            fontSize = 15.sp,
+                            fontSize = timeTextSp,
                             fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium,
                             style = tnumStyle
                         )

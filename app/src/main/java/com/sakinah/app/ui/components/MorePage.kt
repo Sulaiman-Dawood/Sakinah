@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -69,7 +72,9 @@ import com.sakinah.app.domain.model.WidgetStyle
 import com.sakinah.app.domain.prayer.HijriDateFormatter
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
+import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
+import com.sakinah.app.ui.theme.adaptiveContentWidth
 import java.time.LocalDate
 
 enum class MoreSubPage {
@@ -121,6 +126,7 @@ fun MorePage(
     returnOnSubPageBack: Boolean = false,
     onExitToPreviousTab: () -> Unit = {},
     onOpenSleepAthkar: () -> Unit = {},
+    onSubPageOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeSubPage by remember {
@@ -153,6 +159,13 @@ fun MorePage(
         if (shouldExit) {
             onExitToPreviousTab()
         }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isActive, activeSubPage) {
+        onSubPageOpenChange(isActive && activeSubPage != MoreSubPage.NONE)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onSubPageOpenChange(false) }
     }
 
     BackHandler(enabled = isActive && activeSubPage != MoreSubPage.NONE) {
@@ -319,133 +332,139 @@ private fun MoreHubPage(
         "$name · $countdown"
     } ?: ""
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 28.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    val metrics = LocalAdaptiveMetrics.current
+    data class MoreHubTile(
+        val id: String,
+        @DrawableRes val iconRes: Int,
+        val title: String,
+        val subtitle: String,
+        val onClick: () -> Unit
+    )
+    val tiles = listOf(
+        MoreHubTile(
+            id = "qibla",
+            iconRes = SakinahIcons.Compass,
+            title = strings.qiblaTitle,
+            subtitle = if (isAr) "بوصلة نحو مكة" else "Makkah compass",
+            onClick = onOpenQibla
+        ),
+        MoreHubTile(
+            id = "ruqyah",
+            iconRes = SakinahIcons.ShieldCheck,
+            title = if (isAr) "الرقية الشرعية" else "Ruqyah",
+            subtitle = if (isAr) "من القرآن والسنة" else "Quran & Sunnah",
+            onClick = onOpenRuqyah
+        ),
+        MoreHubTile(
+            id = "dua",
+            iconRes = SakinahIcons.HandsPraying,
+            title = if (isAr) "الأدعية" else "Dua",
+            subtitle = if (isAr) "أدعية مأثورة" else "Daily supplications",
+            onClick = onOpenDua
+        ),
+        MoreHubTile(
+            id = "rosary",
+            iconRes = SakinahIcons.CirclesFour,
+            title = strings.rosaryTitle,
+            subtitle = rosarySummary,
+            onClick = onOpenRosary
+        ),
+        MoreHubTile(
+            id = "mosques",
+            iconRes = SakinahIcons.Mosque,
+            title = if (isAr) "المساجد القريبة" else "Nearby Mosques",
+            subtitle = if (isAr) "المساجد حولك" else "Locate around you",
+            onClick = onOpenNearbyMosques
+        ),
+        MoreHubTile(
+            id = "events",
+            iconRes = SakinahIcons.CalendarDots,
+            title = strings.eventsTitle,
+            subtitle = eventsSummary.ifBlank { if (isAr) "المناسبات الهجرية" else "Upcoming Hijri events" },
+            onClick = onOpenEvents
+        ),
+        MoreHubTile(
+            id = "tafsir",
+            iconRes = SakinahIcons.BookOpenText,
+            title = if (isAr) "التفسير" else "Tafsir",
+            subtitle = if (isAr) "٥ تفاسير معتمدة" else "5 classical & modern books",
+            onClick = onOpenTafsir
+        ),
+        MoreHubTile(
+            id = "widgets",
+            iconRes = SakinahIcons.SquaresFour,
+            title = if (isAr) "ودجت الشاشة" else "Widgets",
+            subtitle = widgetStyle.localizedLabel(language),
+            onClick = onOpenWidgets
+        )
+    )
+    val tileRows = tiles.chunked(metrics.gridColumns)
+
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize()
     ) {
-        item(key = "more_header") {
-            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                Text(
-                    text = strings.appName,
-                    color = DimensionTokens.Ash,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.sp
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = strings.moreTitle,
-                    color = DimensionTokens.SnowWhite,
-                    fontFamily = InterDisplayFontFamily,
-                    fontSize = 44.sp,
-                    lineHeight = 46.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.sp
-                )
+        LazyColumn(
+            modifier = Modifier
+                .adaptiveContentWidth(metrics.gridContentMaxWidth)
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                top = if (metrics.isCompactHeight) 18.dp else 28.dp,
+                bottom = 112.dp,
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item(key = "more_header") {
+                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Text(
+                        text = strings.appName,
+                        color = DimensionTokens.Ash,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.moreTitle,
+                        color = DimensionTokens.SnowWhite,
+                        fontFamily = InterDisplayFontFamily,
+                        fontSize = metrics.pageTitleSp,
+                        lineHeight = metrics.pageTitleSp * 1.06f,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.sp
+                    )
+                }
             }
-        }
 
-        item(key = "more_divider") {
-            HorizontalDivider(thickness = 1.dp, color = DimensionTokens.HairlineDivider)
-        }
-
-        // 2-column frosted monochrome grid
-        item(key = "more_row_1") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                MoreGridCard(
-                    iconRes = SakinahIcons.Compass,
-                    title = strings.qiblaTitle,
-                    subtitle = if (isAr) "بوصلة نحو مكة" else "Makkah compass",
-                    isRaining = isRaining,
-                    onClick = onOpenQibla,
-                    modifier = Modifier.weight(1f)
-                )
-                MoreGridCard(
-                    iconRes = SakinahIcons.ShieldCheck,
-                    title = if (isAr) "الرقية الشرعية" else "Ruqyah",
-                    subtitle = if (isAr) "من القرآن والسنة" else "Quran & Sunnah",
-                    isRaining = isRaining,
-                    onClick = onOpenRuqyah,
-                    modifier = Modifier.weight(1f)
-                )
+            item(key = "more_divider") {
+                HorizontalDivider(thickness = 1.dp, color = DimensionTokens.HairlineDivider)
             }
-        }
 
-        item(key = "more_row_2") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                MoreGridCard(
-                    iconRes = SakinahIcons.HandsPraying,
-                    title = if (isAr) "الأدعية" else "Dua",
-                    subtitle = if (isAr) "أدعية مأثورة" else "Daily supplications",
-                    isRaining = isRaining,
-                    onClick = onOpenDua,
-                    modifier = Modifier.weight(1f)
-                )
-                MoreGridCard(
-                    iconRes = SakinahIcons.CirclesFour,
-                    title = strings.rosaryTitle,
-                    subtitle = rosarySummary,
-                    isRaining = isRaining,
-                    onClick = onOpenRosary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        item(key = "more_row_3") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                MoreGridCard(
-                    iconRes = SakinahIcons.Mosque,
-                    title = if (isAr) "المساجد القريبة" else "Nearby Mosques",
-                    subtitle = if (isAr) "المساجد حولك" else "Locate around you",
-                    isRaining = isRaining,
-                    onClick = onOpenNearbyMosques,
-                    modifier = Modifier.weight(1f)
-                )
-                MoreGridCard(
-                    iconRes = SakinahIcons.CalendarDots,
-                    title = strings.eventsTitle,
-                    subtitle = eventsSummary.ifBlank { if (isAr) "المناسبات الهجرية" else "Upcoming Hijri events" },
-                    isRaining = isRaining,
-                    onClick = onOpenEvents,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        item(key = "more_row_4") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                MoreGridCard(
-                    iconRes = SakinahIcons.BookOpenText,
-                    title = if (isAr) "التفسير" else "Tafsir",
-                    subtitle = if (isAr) "٥ تفاسير معتمدة" else "5 classical & modern books",
-                    isRaining = isRaining,
-                    onClick = onOpenTafsir,
-                    modifier = Modifier.weight(1f)
-                )
-                MoreGridCard(
-                    iconRes = SakinahIcons.SquaresFour,
-                    title = if (isAr) "ودجت الشاشة" else "Widgets",
-                    subtitle = widgetStyle.localizedLabel(language),
-                    isRaining = isRaining,
-                    onClick = onOpenWidgets,
-                    modifier = Modifier.weight(1f)
-                )
+            tileRows.forEachIndexed { rowIdx, rowTiles ->
+                item(key = "more_row_$rowIdx") {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        rowTiles.forEach { tile ->
+                            MoreGridCard(
+                                iconRes = tile.iconRes,
+                                title = tile.title,
+                                subtitle = tile.subtitle,
+                                isRaining = isRaining,
+                                onClick = tile.onClick,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(metrics.gridColumns - rowTiles.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }
@@ -463,12 +482,14 @@ private fun MoreGridCard(
     SakinahGlassCard(
         isRaining = isRaining,
         onClick = onClick,
-        modifier = modifier.height(156.dp)
+        modifier = modifier.heightIn(min = 148.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 112.dp)
         ) {
             val badgeShape = RoundedCornerShape(12.dp)
             Box(
@@ -590,12 +611,24 @@ private fun RosarySubPage(
         )
     }
 
+    val metrics = LocalAdaptiveMetrics.current
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .padding(
+                top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+                bottom = 24.dp,
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding
+            ),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         MoreSubPageHeader(title = strings.rosaryTitle, onBack = onBack)
@@ -646,7 +679,7 @@ private fun RosarySubPage(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(236.dp)
+                        .size(metrics.rosaryRingSize)
                         .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -763,6 +796,7 @@ private fun RosarySubPage(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -776,15 +810,27 @@ private fun EventsSubPage(
     val strings = SakinahLocalization.strings(language)
     fun dig(s: String): String = SakinahLocalization.digits(s, language, useArabicNumerals)
     val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+    val metrics = LocalAdaptiveMetrics.current
 
     val nextEvent = events.firstOrNull()
 
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .adaptiveContentWidth(metrics.contentMaxWidth)
+            .fillMaxHeight()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(top = 24.dp, bottom = 122.dp, start = 18.dp, end = 18.dp),
+            .padding(
+                top = if (metrics.isCompactHeight) 16.dp else 24.dp,
+                bottom = 24.dp,
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding
+            ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         MoreSubPageHeader(title = strings.eventsTitle, onBack = onBack)
@@ -902,6 +948,7 @@ private fun EventsSubPage(
                 }
             }
         }
+    }
     }
 }
 
