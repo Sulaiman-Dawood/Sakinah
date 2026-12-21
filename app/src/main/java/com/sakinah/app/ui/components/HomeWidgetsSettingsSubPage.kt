@@ -66,6 +66,7 @@ import com.sakinah.app.widget.PrayerScheduleWidgetProvider
 import com.sakinah.app.widget.QuranProgressWidgetProvider
 import com.sakinah.app.widget.SakinahWidgetUpdater
 import com.sakinah.app.widget.TasbeehWidgetProvider
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -108,6 +109,8 @@ internal fun HomeWidgetsSettingsSubPage(
 
     val dailyDua = remember(todayDate) { DuaRuqyahCatalog.dailyDuaFor(todayDate) }
     val strings = SakinahLocalization.strings(lang)
+    val isFridaySchedule = schedule.date.dayOfWeek == DayOfWeek.FRIDAY
+    val isNextPrayerFriday = activePrayer.nextPrayerTime.dayOfWeek == DayOfWeek.FRIDAY
     val widgetCityName = if (settings.selectedLocation.name == "Set Location") {
         if (isAr) "تحديد الموقع" else "Set Location"
     } else {
@@ -316,7 +319,7 @@ internal fun HomeWidgetsSettingsSubPage(
                             .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "${activePrayer.nextPrayerName.localizedName(lang)} · $countdownText",
+                            text = "${activePrayer.nextPrayerName.localizedName(lang, isNextPrayerFriday)} · $countdownText",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -345,7 +348,7 @@ internal fun HomeWidgetsSettingsSubPage(
                                 .padding(vertical = 6.dp, horizontal = 2.dp)
                         ) {
                             Text(
-                                text = prayer.localizedName(lang),
+                                text = prayer.localizedCompactName(lang, isFridaySchedule),
                                 color = if (isNext) Color.White else Color(0xFFB8B8B8),
                                 fontSize = 9.5.sp,
                                 maxLines = 1,
@@ -428,7 +431,7 @@ internal fun HomeWidgetsSettingsSubPage(
                             .padding(horizontal = 8.dp, vertical = 3.5.dp)
                     ) {
                         Text(
-                            text = "${activePrayer.nextPrayerName.localizedName(lang)} · $countdownText",
+                            text = "${activePrayer.nextPrayerName.localizedName(lang, isNextPrayerFriday)} · $countdownText",
                             color = Color.White,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -474,7 +477,7 @@ internal fun HomeWidgetsSettingsSubPage(
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = prayer.localizedName(lang),
+                                    text = prayer.localizedName(lang, isFridaySchedule),
                                     color = rowColor,
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium,
@@ -602,7 +605,7 @@ internal fun HomeWidgetsSettingsSubPage(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = activePrayer.nextPrayerName.localizedName(lang),
+                            text = activePrayer.nextPrayerName.localizedName(lang, isNextPrayerFriday),
                             color = Color.White,
                             fontSize = 20.sp,
                             lineHeight = 25.sp,

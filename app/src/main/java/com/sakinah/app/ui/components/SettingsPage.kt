@@ -458,7 +458,7 @@ private fun SettingsOverviewPage(
                 isRaining = isRaining
             ) {
                 SettingsNavItem(
-                    iconRes = SakinahIcons.Languages,
+                    iconRes = SakinahIcons.SlidersHorizontal,
                     title = if (isAr) "اللغة والعرض" else "Language & Display",
                     subtitle = langDisplaySummary,
                     onClick = onOpenLanguageDisplay
@@ -699,6 +699,13 @@ private fun PrayerTimesSettingsSubPage(
         item(key = "prayer_iqamah_timer") {
             SettingsGroupCard(
                 title = if (isAr) "مؤقت الإقامة" else "Iqamah Timer",
+                footer = if (settings.iqamahTimerEnabled) {
+                    if (isAr) {
+                        "يُستثنى وقت صلاة الجمعة تلقائياً من مؤقت الإقامة."
+                    } else {
+                        "Iqamah timer is automatically skipped for Friday Prayer."
+                    }
+                } else null,
                 isRaining = isRaining
             ) {
                 SettingsSwitchRow(
@@ -1386,6 +1393,7 @@ private fun SettingsSourcesSubPage(
     onBack: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
+    val reciterCount = com.sakinah.app.domain.model.QuranReciterCatalog.reciters.size
     SettingsInfoDocumentSubPage(
         title = if (isAr) "المصادر والتراخيص" else "Sources & Licenses",
         subtitle = null,
@@ -1394,8 +1402,8 @@ private fun SettingsSourcesSubPage(
         blocks = if (isAr) {
             listOf(
                 SettingsInfoBlock(
-                    eyebrow = "القرآن الكريم والتلاوات",
-                    body = "صفحات ونصوص المصحف: مجمع الملك فهد لطباعة المصحف الشريف (QCF V1) عبر Quran.com API. التفسير: التفسير الميسّر، المختصر في التفسير، ابن كثير، السعدي، والطبري (عبر spa5k/tafsir_api). التلاوات الصوتية (٣٠ قارئاً مرتّلاً برواية حفص): EveryAyah."
+                    eyebrow = "القرآن الكريم والتفسير والتلاوات",
+                    body = "صفحات ونصوص وخطوط المصحف: مجمع الملك فهد لطباعة المصحف الشريف (QCF V1) عبر Quran.com (quran/quran.com-frontend-next) وشبكة jsDelivr CDN. التفسير: التفسير الميسّر، المختصر في التفسير، ابن كثير، السعدي، والطبري عبر spa5k/tafsir_api مع احتياطي AlQuran.cloud و QuranEnc، وترجمة فورية للنصوص الإنجليزية عبر Google Translate عند الطلب. التلاوات الصوتية ($reciterCount قارئاً مرتّلاً برواية حفص): EveryAyah."
                 ),
                 SettingsInfoBlock(
                     eyebrow = "الأذكار والأدعية والرقية",
@@ -1403,18 +1411,22 @@ private fun SettingsSourcesSubPage(
                 ),
                 SettingsInfoBlock(
                     eyebrow = "الخرائط والموقع والطقس",
-                    body = "بيانات المساجد القريبة والبحث عن المدن: مساهمو OpenStreetMap (رخصة ODbL) و Overpass API و Photon. بيانات الطقس: Open-Meteo."
+                    body = "بيانات المساجد القريبة والبحث عن المدن والترميز الجغرافي: مساهمو OpenStreetMap (رخصة ODbL) و Overpass API و Nominatim و Photon. بيانات الطقس والمناطق الزمنية: Open-Meteo (رخصة CC BY 4.0)."
                 ),
                 SettingsInfoBlock(
                     eyebrow = "الأيقونات والخطوط",
-                    body = "الأيقونات: Lucide Icons (رخصة ISC). خط الواجهة: IBM Plex Sans Arabic (رخصة SIL Open Font License 1.1). خطوط المصحف: مجمع الملك فهد لطباعة المصحف الشريف."
+                    body = "الأيقونات: Lucide Icons (رخصة ISC). خط الواجهة: IBM Plex Sans Arabic (رخصة SIL Open Font License 1.1). خطوط المصحف وأسماء السور: مجمع الملك فهد لطباعة المصحف الشريف."
+                ),
+                SettingsInfoBlock(
+                    eyebrow = "المكتبات مفتوحة المصدر والتحديثات",
+                    body = "مبني باستخدام Kotlin و Kotlinx Coroutines و AndroidX و Jetpack Compose و Material 3 و DataStore (جميعها تحت رخصة Apache License 2.0). التحقق الاختياري من التحديثات عبر GitHub Releases API."
                 )
             )
         } else {
             listOf(
                 SettingsInfoBlock(
-                    eyebrow = "Quran & Audio",
-                    body = "Mushaf pages and verse text: King Fahd Glorious Quran Printing Complex (QCF V1) via Quran.com API. Tafsir: Al-Muyassar, Al-Mukhtasar, Ibn Kathir, Al-Sa'di, and Al-Tabari (via spa5k/tafsir_api). Audio recitations (30 Hafs Murattal reciters): EveryAyah."
+                    eyebrow = "Quran, Tafsir & Audio",
+                    body = "Mushaf pages, text & QCF V1 fonts: King Fahd Glorious Quran Printing Complex via Quran.com (quran/quran.com-frontend-next) and jsDelivr CDN. Tafsir: Al-Muyassar, Al-Mukhtasar, Ibn Kathir, Al-Sa'di, and Al-Tabari via spa5k/tafsir_api with AlQuran.cloud and QuranEnc fallbacks, plus on-demand English translation via Google Translate. Audio recitations ($reciterCount Hafs Murattal reciters): EveryAyah."
                 ),
                 SettingsInfoBlock(
                     eyebrow = "Athkar, Dua & Ruqyah",
@@ -1422,11 +1434,15 @@ private fun SettingsSourcesSubPage(
                 ),
                 SettingsInfoBlock(
                     eyebrow = "Maps, Geolocation & Weather",
-                    body = "Nearby mosque listings and geocoding: OpenStreetMap contributors (ODbL), Overpass API, and Photon. Sky weather data: Open-Meteo."
+                    body = "Nearby mosque listings, city search, and reverse geocoding: OpenStreetMap contributors (ODbL), Overpass API, Nominatim, and Photon. Sky weather and timezone data: Open-Meteo (CC BY 4.0)."
                 ),
                 SettingsInfoBlock(
                     eyebrow = "Icons & Fonts",
-                    body = "Icons: Lucide Icons (ISC License). UI font: IBM Plex Sans Arabic (SIL Open Font License 1.1). Mushaf fonts: King Fahd Glorious Quran Printing Complex."
+                    body = "Icons: Lucide Icons (ISC License). UI font: IBM Plex Sans Arabic (SIL Open Font License 1.1). Mushaf and Surah name fonts: King Fahd Glorious Quran Printing Complex."
+                ),
+                SettingsInfoBlock(
+                    eyebrow = "Open-Source Libraries & Updates",
+                    body = "Built with Kotlin, Kotlinx Coroutines, AndroidX, Jetpack Compose, Material 3, and DataStore (Apache License 2.0). Optional in-app update checks use the GitHub Releases API."
                 )
             )
         }

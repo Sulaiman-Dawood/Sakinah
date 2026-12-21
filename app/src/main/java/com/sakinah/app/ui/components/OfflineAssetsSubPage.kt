@@ -308,11 +308,20 @@ internal suspend fun downloadEnglishTafsirAll(
 }
 
 private fun cleanOfflineTafsirText(raw: String): String =
-    raw.replace(Regex("<[^>]+>"), " ")
+    raw.replace(Regex("(?i)<\\s*br\\s*/?>"), "\n")
+        .replace(Regex("(?i)</\\s*(p|div|li|h[1-6]|blockquote)\\s*>"), "\n\n")
+        .replace(Regex("(?i)<\\s*(p|div|li|h[1-6]|blockquote)[^>]*>"), "\n")
+        .replace(Regex("<[^>]+>"), " ")
         .replace("&nbsp;", " ")
         .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
         .replace("&amp;", "&")
-        .replace(Regex("\\s+"), " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace(Regex("[ \\t\\r]+"), " ")
+        .replace(Regex(" *\\n *"), "\n")
+        .replace(Regex("\\n{3,}"), "\n\n")
         .trim()
 
 internal fun isTafsirBookDownloadedOffline(context: Context, book: TafsirBook): Boolean {
@@ -544,6 +553,20 @@ internal fun OfflineAssetsSubPage(
             snapshot.totalReciterOfflineBytes +
             snapshot.audioCacheBytes
     )
+    var reciterSearchQuery by remember { mutableStateOf("") }
+    val filteredReciters = remember(reciterSearchQuery) {
+        val q = reciterSearchQuery.trim()
+        if (q.isEmpty()) {
+            QuranReciterCatalog.reciters
+        } else {
+            val qLower = q.lowercase()
+            val qAr = com.sakinah.app.domain.model.QuranTextNormalizer.normalizeArabic(q)
+            QuranReciterCatalog.reciters.filter { r ->
+                r.englishName.lowercase().contains(qLower) ||
+                    com.sakinah.app.domain.model.QuranTextNormalizer.normalizeArabic(r.arabicName).contains(qAr)
+            }
+        }
+    }
 
     SettingsSubPageScaffold(
         title = if (isAr) "تنزيل الموارد" else "Offline Assets",
@@ -657,12 +680,28 @@ internal fun OfflineAssetsSubPage(
         }
 
         // 2. Per-Reciter Offline Downloads
+        item(key = "assets_reciters_search") {
+            SakinahSearchBar(
+                query = reciterSearchQuery,
+                onQueryChange = { reciterSearchQuery = it },
+                placeholder = if (isAr) "ابحث عن قارئ…" else "Search reciters…"
+            )
+        }
+
         item(key = "assets_reciters") {
             SettingsGroupCard(
                 title = if (isAr) "تلاوات القرّاء" else "Quran Reciters",
                 isRaining = isRaining
             ) {
-                QuranReciterCatalog.reciters.forEachIndexed { idx, reciter ->
+                if (filteredReciters.isEmpty()) {
+                    Text(
+                        text = if (isAr) "لا يوجد قارئ مطابق" else "No matching reciters",
+                        color = DimensionTokens.Ash,
+                        fontSize = 13.5.sp,
+                        modifier = Modifier.padding(vertical = 14.dp)
+                    )
+                } else {
+                    filteredReciters.forEachIndexed { idx, reciter ->
                         if (idx > 0) {
                             HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
                         }
@@ -706,6 +745,7 @@ internal fun OfflineAssetsSubPage(
                                 }
                             } else null
                         )
+                    }
                 }
             }
         }

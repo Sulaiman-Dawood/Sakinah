@@ -116,7 +116,10 @@ private enum class SakinahPage {
 fun SakinahApp(
     viewModel: SakinahViewModel,
     onRequestLocationPermission: () -> Unit,
+    onRequestAutoLocationEnable: () -> Unit = onRequestLocationPermission,
     onRequestNotificationPermission: () -> Unit,
+    onRequestMasterNotificationsEnable: () -> Unit = onRequestNotificationPermission,
+    onRequestPersistentNotificationEnable: () -> Unit = onRequestNotificationPermission,
     permissionRefreshTrigger: Int = 0,
     widgetDestination: String? = null,
     widgetDestinationTrigger: Int = 0
@@ -310,12 +313,29 @@ fun SakinahApp(
             if (showOnboarding) {
                 WelcomeOnboardingScreen(
                     language = lang,
+                    selectedLocation = state.settings.selectedLocation,
                     isRaining = isRaining,
                     permissionRefreshTrigger = permissionRefreshTrigger,
                     onSelectLanguage = viewModel::setLanguage,
                     onRequestLocationPermission = onRequestLocationPermission,
+                    onOpenManualLocation = { showCitiesSheet = true },
                     onRequestNotificationPermission = onRequestNotificationPermission,
-                    onFinish = viewModel::completeOnboarding
+                    onFinish = {
+                        val hasLoc = androidx.core.content.ContextCompat.checkSelfPermission(
+                            context, android.Manifest.permission.ACCESS_FINE_LOCATION
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                            androidx.core.content.ContextCompat.checkSelfPermission(
+                                context, android.Manifest.permission.ACCESS_COARSE_LOCATION
+                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (!hasLoc && state.settings.autoLocationEnabled) {
+                            viewModel.setAutoLocationEnabled(false)
+                        }
+                        if (!com.sakinah.app.data.notification.PersistentPrayerService.hasNotificationPermission(context)) {
+                            if (state.settings.notificationsEnabled) viewModel.setNotificationsEnabled(false)
+                            if (state.settings.persistentNotificationEnabled) viewModel.setPersistentNotificationEnabled(false)
+                        }
+                        viewModel.completeOnboarding()
+                    }
                 )
             } else if (settingsLoaded) Box(modifier = Modifier.fillMaxSize()) {
                 visitedPages.forEach { page ->
@@ -603,8 +623,7 @@ fun SakinahApp(
                                     isRaining = isRaining,
                                     onDistractionFreeChange = { quranDistractionFree = it },
                                     onEnsureMasterNotifications = {
-                                        onRequestNotificationPermission()
-                                        viewModel.setNotificationsEnabled(true)
+                                        onRequestMasterNotificationsEnable()
                                     },
                                     onUpdateAlarmPreferences = { transform ->
                                         onRequestNotificationPermission()
@@ -665,21 +684,21 @@ fun SakinahApp(
                                     onToggleTomorrowPrayers = viewModel::setShowTomorrowPrayers,
                                     onToggleSupererogatory = viewModel::setShowSupererogatoryPrayers,
                                     onToggleAutoLocation = { enabled ->
-                                        if (enabled) onRequestLocationPermission()
-                                        viewModel.setAutoLocationEnabled(enabled)
+                                        if (enabled) onRequestAutoLocationEnable()
+                                        else viewModel.setAutoLocationEnabled(false)
                                     },
                                     onOpenCities = { showCitiesSheet = true },
                                     onToggleMasterNotifications = { enabled ->
-                                        if (enabled) onRequestNotificationPermission()
-                                        viewModel.setNotificationsEnabled(enabled)
+                                        if (enabled) onRequestMasterNotificationsEnable()
+                                        else viewModel.setNotificationsEnabled(false)
                                     },
                                     onUpdateAlarmPreferences = { transform ->
                                         onRequestNotificationPermission()
                                         viewModel.updateAlarmPreferences(transform)
                                     },
                                     onTogglePersistentNotification = { enabled ->
-                                        if (enabled) onRequestNotificationPermission()
-                                        viewModel.setPersistentNotificationEnabled(enabled)
+                                        if (enabled) onRequestPersistentNotificationEnable()
+                                        else viewModel.setPersistentNotificationEnabled(false)
                                     },
                                     onRequestNotificationPermission = onRequestNotificationPermission,
                                     permissionRefreshTrigger = permissionRefreshTrigger,
@@ -989,11 +1008,13 @@ private fun MinimalPrayerHero(
             language = lang,
             useArabicNumerals = arNums
         )
+        val isNextPrayerFriday = activePrayer.nextPrayerTime.dayOfWeek == java.time.DayOfWeek.FRIDAY
+        val isCurrentPhaseFriday = nowZoned.dayOfWeek == java.time.DayOfWeek.FRIDAY
         val subtitlePrefix = if (activeIqamah != null) {
-            val pName = activeIqamah.prayerName.localizedName(lang)
+            val pName = activeIqamah.prayerName.localizedName(lang, isCurrentPhaseFriday)
             if (isAr) "متبقي على إقامة $pName" else "Until $pName Iqamah"
         } else {
-            "${strings.untilPrefix} ${nextPrayer.localizedName(lang)}"
+            "${strings.untilPrefix} ${nextPrayer.localizedName(lang, isNextPrayerFriday)}"
         }
         val subtitleSp = when {
             compactLevel == 2 -> 14.5.sp
@@ -1055,7 +1076,7 @@ private fun MinimalPrayerHero(
                     text = if (activeIqamah != null) {
                         if (isAr) "الأذان" else "Adhan"
                     } else {
-                        currentPhase.localizedName(lang)
+                        currentPhase.localizedName(lang, isCurrentPhaseFriday)
                     },
                     color = DimensionTokens.Bone,
                     fontSize = 11.5.sp,
@@ -1066,7 +1087,7 @@ private fun MinimalPrayerHero(
                     text = if (activeIqamah != null) {
                         if (isAr) "الإقامة" else "Iqamah"
                     } else {
-                        nextPrayer.localizedName(lang)
+                        nextPrayer.localizedName(lang, isNextPrayerFriday)
                     },
                     color = DimensionTokens.SnowWhite,
                     fontSize = 11.5.sp,

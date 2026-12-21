@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -43,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -173,52 +171,11 @@ fun DuaPage(
                     )
                 }
 
-                // Always-visible pill search bar matching the rest of the app
-                val searchShape = RoundedCornerShape(DimensionTokens.RadiusPill)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(searchShape)
-                        .background(DimensionTokens.GlassCardComposite)
-                        .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = if (isAr) "ابحث في الأدعية…" else "Search supplications…",
-                                color = DimensionTokens.Ash,
-                                fontSize = 14.sp
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = DimensionTokens.SnowWhite, fontSize = 14.sp),
-                            cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            painter = painterResource(id = SakinahIcons.Close),
-                            contentDescription = null,
-                            tint = DimensionTokens.Ash,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { searchQuery = "" }
-                        )
-                    }
-                }
+                SakinahSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = if (isAr) "ابحث في الأدعية…" else "Search supplications…"
+                )
 
                 grouped.forEach { (group, categories) ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

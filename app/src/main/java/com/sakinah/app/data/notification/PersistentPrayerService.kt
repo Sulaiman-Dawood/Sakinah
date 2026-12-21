@@ -39,6 +39,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -293,10 +294,10 @@ class PersistentPrayerService : Service() {
 
             val primaryTitle = if (iqamah != null) {
                 val iqamahTimeStr = SakinahLocalization.formatTime(iqamah.iqamahTime, settings.use24HourFormat, lang, arNums)
-                val pName = iqamah.prayerName.localizedName(lang)
+                val pName = iqamah.prayerName.localizedName(lang, iqamah.adhanTime.dayOfWeek == DayOfWeek.FRIDAY)
                 if (isAr) "الإقامة · $pName · $iqamahTimeStr" else "Iqamah · $pName · $iqamahTimeStr"
             } else {
-                val nextPrayerLabel = active.nextPrayerName.localizedName(lang)
+                val nextPrayerLabel = active.nextPrayerName.localizedName(lang, active.nextPrayerTime.dayOfWeek == DayOfWeek.FRIDAY)
                 val nextTimeStr = SakinahLocalization.formatTime(active.nextPrayerTime, settings.use24HourFormat, lang, arNums)
                 "$nextPrayerLabel · $nextTimeStr"
             }

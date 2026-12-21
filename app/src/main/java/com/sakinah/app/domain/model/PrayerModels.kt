@@ -1,5 +1,6 @@
 package com.sakinah.app.domain.model
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -21,8 +22,22 @@ enum class PrayerName(
     MAGHRIB("Maghrib", "المغرب", true),
     ISHA("Isha", "العشاء", true);
 
-    fun localizedName(language: AppLanguage): String =
-        if (language == AppLanguage.ARABIC) arabicName else displayName
+    fun localizedName(language: AppLanguage, isFriday: Boolean = false): String =
+        if (this == DHUHR && isFriday) {
+            if (language == AppLanguage.ARABIC) "الجمعة" else "Friday Prayer"
+        } else {
+            if (language == AppLanguage.ARABIC) arabicName else displayName
+        }
+
+    fun localizedName(language: AppLanguage, date: LocalDate): String =
+        localizedName(language, date.dayOfWeek == DayOfWeek.FRIDAY)
+
+    fun localizedCompactName(language: AppLanguage, isFriday: Boolean = false): String =
+        if (this == DHUHR && isFriday) {
+            if (language == AppLanguage.ARABIC) "الجمعة" else "Friday"
+        } else {
+            localizedName(language, isFriday = false)
+        }
 }
 
 enum class CalculationMethod(
@@ -358,8 +373,8 @@ data class AlarmPreferences(
     val sleepAthkarEnabled: Boolean = false,
     val sleepAthkarHour: Int = 22,
     val sleepAthkarMinute: Int = 30,
-    val salawatEnabled: Boolean = true,
-    val shortAthkarEnabled: Boolean = true,
+    val salawatEnabled: Boolean = false,
+    val shortAthkarEnabled: Boolean = false,
     val shortAthkarDailyCount: Int = 3,
     val appUpdatesEnabled: Boolean = false,
     val silentDuringPrayerEnabled: Boolean = false,

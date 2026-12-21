@@ -238,7 +238,16 @@ object QuranReciterCatalog {
         QuranReciter("matroud", "Abdullah Matroud", "عبد الله المطرود", RecitationStyle.MURATTAL, "Abdullah_Matroud_128kbps"),
         QuranReciter("neana", "Ahmed Neana", "أحمد نعينع", RecitationStyle.MURATTAL, "Ahmed_Neana_128kbps"),
         QuranReciter("alaqimy", "Akram Al-Alaqimy", "أكرم العلاقمي", RecitationStyle.MURATTAL, "Akram_AlAlaqimy_128kbps"),
-        QuranReciter("qahtani", "Khalid Al-Qahtani", "خالد القحطاني", RecitationStyle.MURATTAL, "Khaalid_Abdullaah_al-Qahtaanee_192kbps")
+        QuranReciter("qahtani", "Khalid Al-Qahtani", "خالد القحطاني", RecitationStyle.MURATTAL, "Khaalid_Abdullaah_al-Qahtaanee_192kbps"),
+        QuranReciter("banna", "Mahmoud Ali Al-Banna", "محمود علي البنا", RecitationStyle.MURATTAL, "mahmoud_ali_al_banna_32kbps"),
+        QuranReciter("muhsin_qasim", "Abdul Muhsin Al-Qasim", "عبد المحسن القاسم", RecitationStyle.MURATTAL, "Muhsin_Al_Qasim_192kbps"),
+        QuranReciter("ayman_sowaid", "Ayman Sowaid", "أيمن سويد", RecitationStyle.MURATTAL, "Ayman_Sowaid_64kbps"),
+        QuranReciter("ali_suesy", "Ali Hajjaj Al-Suesy", "علي حجاج السويسي", RecitationStyle.MURATTAL, "Ali_Hajjaj_AlSuesy_128kbps"),
+        QuranReciter("abdulkareem", "Muhammad AbdulKareem", "محمد عبد الكريم", RecitationStyle.MURATTAL, "Muhammad_AbdulKareem_128kbps"),
+        QuranReciter("sahl_yassin", "Sahl Yassin", "سهل ياسين", RecitationStyle.MURATTAL, "Sahl_Yassin_128kbps"),
+        QuranReciter("nabil_rifai", "Nabil Ar-Rifai", "نبيل الرفاعي", RecitationStyle.MURATTAL, "Nabil_Rifa3i_48kbps"),
+        QuranReciter("karim_mansoori", "Karim Mansoori", "كريم منصوري", RecitationStyle.MURATTAL, "Karim_Mansoori_40kbps"),
+        QuranReciter("parhizgar", "Shahriar Parhizgar", "شهريار برهيزكار", RecitationStyle.MURATTAL, "Parhizgar_48kbps")
     )
 
     fun byId(id: String?): QuranReciter =

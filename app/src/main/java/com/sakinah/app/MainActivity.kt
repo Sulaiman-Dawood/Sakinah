@@ -28,6 +28,9 @@ class MainActivity : ComponentActivity() {
     private var widgetDestination by mutableStateOf<String?>(null)
     private var widgetDestTrigger by mutableIntStateOf(0)
     private var permissionRefreshTrigger by mutableIntStateOf(0)
+    private var pendingAutoLocationEnable = false
+    private var pendingMasterNotificationsEnable = false
+    private var pendingPersistentNotificationEnable = false
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -35,8 +38,18 @@ class MainActivity : ComponentActivity() {
         permissionRefreshTrigger += 1
         val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val enableAuto = pendingAutoLocationEnable
+        pendingAutoLocationEnable = false
         if (granted) {
-            viewModel.detectCurrentLocation()
+            if (enableAuto) {
+                viewModel.setAutoLocationEnabled(true)
+            } else {
+                viewModel.detectCurrentLocation()
+            }
+        } else {
+            if (enableAuto || viewModel.uiState.value.settings.autoLocationEnabled) {
+                viewModel.setAutoLocationEnabled(false)
+            }
         }
     }
 
@@ -44,8 +57,27 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         permissionRefreshTrigger += 1
-        if (granted && viewModel.uiState.value.settings.persistentNotificationEnabled) {
-            com.sakinah.app.data.notification.PersistentPrayerService.sync(this, true)
+        val enableMaster = pendingMasterNotificationsEnable
+        val enablePersistent = pendingPersistentNotificationEnable
+        pendingMasterNotificationsEnable = false
+        pendingPersistentNotificationEnable = false
+
+        if (granted) {
+            if (enableMaster) {
+                viewModel.setNotificationsEnabled(true)
+            }
+            if (enablePersistent) {
+                viewModel.setPersistentNotificationEnabled(true)
+            } else if (viewModel.uiState.value.settings.persistentNotificationEnabled) {
+                com.sakinah.app.data.notification.PersistentPrayerService.sync(this, true)
+            }
+        } else {
+            if (enableMaster || viewModel.uiState.value.settings.notificationsEnabled) {
+                viewModel.setNotificationsEnabled(false)
+            }
+            if (enablePersistent || viewModel.uiState.value.settings.persistentNotificationEnabled) {
+                viewModel.setPersistentNotificationEnabled(false)
+            }
         }
     }
 
@@ -69,7 +101,10 @@ class MainActivity : ComponentActivity() {
                 SakinahApp(
                     viewModel = viewModel,
                     onRequestLocationPermission = ::requestLocationOrDetect,
+                    onRequestAutoLocationEnable = ::requestAutoLocationEnable,
                     onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
+                    onRequestMasterNotificationsEnable = ::requestMasterNotificationsEnable,
+                    onRequestPersistentNotificationEnable = ::requestPersistentNotificationEnable,
                     permissionRefreshTrigger = permissionRefreshTrigger,
                     widgetDestination = widgetDestination,
                     widgetDestinationTrigger = widgetDestTrigger
@@ -82,6 +117,30 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         permissionRefreshTrigger += 1
         viewModel.syncPersistentNotificationDefault()
+        reconcilePermissionGatedSettings()
+    }
+
+    private fun reconcilePermissionGatedSettings() {
+        val state = viewModel.uiState.value
+        if (!state.settingsLoaded || !state.settings.onboardingCompleted) return
+        val settings = state.settings
+        if (settings.autoLocationEnabled && !hasLocationPermission()) {
+            viewModel.setAutoLocationEnabled(false)
+        }
+        val hasNotifPerm = com.sakinah.app.data.notification.PersistentPrayerService.hasNotificationPermission(this)
+        if (!hasNotifPerm) {
+            if (settings.persistentNotificationEnabled) {
+                viewModel.setPersistentNotificationEnabled(false)
+            }
+            if (settings.notificationsEnabled) {
+                viewModel.setNotificationsEnabled(false)
+            }
+        }
+        val nm = getSystemService(NOTIFICATION_SERVICE) as? android.app.NotificationManager
+        val hasDndPolicy = nm?.isNotificationPolicyAccessGranted == true
+        if (settings.alarmPreferences.silentDuringPrayerEnabled && !hasDndPolicy) {
+            viewModel.updateAlarmPreferences { it.copy(silentDuringPrayerEnabled = false) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -119,6 +178,38 @@ class MainActivity : ComponentActivity() {
                     Manifest.permission.ACCESS_COARSE_LOCATION
                 )
             )
+        }
+    }
+
+    private fun requestAutoLocationEnable() {
+        if (hasLocationPermission()) {
+            viewModel.setAutoLocationEnabled(true)
+        } else {
+            pendingAutoLocationEnable = true
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    private fun requestMasterNotificationsEnable() {
+        if (com.sakinah.app.data.notification.PersistentPrayerService.hasNotificationPermission(this)) {
+            viewModel.setNotificationsEnabled(true)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pendingMasterNotificationsEnable = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun requestPersistentNotificationEnable() {
+        if (com.sakinah.app.data.notification.PersistentPrayerService.hasNotificationPermission(this)) {
+            viewModel.setPersistentNotificationEnabled(true)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pendingPersistentNotificationEnable = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

@@ -23,10 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
 import com.sakinah.app.ui.components.SakinahIcons
+import com.sakinah.app.ui.components.SakinahSearchBar
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -103,39 +102,12 @@ fun CitiesSheet(
                 )
                 Spacer(modifier = Modifier.height(14.dp))
 
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = {
-                        Text(strings.searchCityPlaceholder, color = DimensionTokens.Slate, fontSize = 14.sp)
-                    },
-                    leadingIcon = {
-                        Icon(painter = painterResource(id = SakinahIcons.MagnifyingGlass), contentDescription = null, tint = DimensionTokens.Ash)
-                    },
-                    trailingIcon = {
-                        if (isSearching) {
-                            CircularProgressIndicator(
-                                strokeWidth = 1.8.dp,
-                                color = DimensionTokens.SnowWhite,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        } else if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(painter = painterResource(id = SakinahIcons.Close), contentDescription = null, tint = DimensionTokens.Ash)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(DimensionTokens.RadiusUi),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = DimensionTokens.Bone,
-                        unfocusedTextColor = DimensionTokens.Bone,
-                        focusedBorderColor = DimensionTokens.HairlineStrong,
-                        unfocusedBorderColor = DimensionTokens.HairlineBorder,
-                        focusedContainerColor = DimensionTokens.VoidCanvas,
-                        unfocusedContainerColor = DimensionTokens.VoidCanvas
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                SakinahSearchBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = strings.searchCityPlaceholder,
+                    isLoading = isSearching,
+                    onDarkSheet = true
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))

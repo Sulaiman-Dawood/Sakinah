@@ -482,11 +482,20 @@ class QuranRepository(private val context: Context) {
     }
 
     private fun cleanTafsirText(raw: String): String =
-        raw.replace(Regex("<[^>]+>"), " ")
+        raw.replace(Regex("(?i)<\\s*br\\s*/?>"), "\n")
+            .replace(Regex("(?i)</\\s*(p|div|li|h[1-6]|blockquote)\\s*>"), "\n\n")
+            .replace(Regex("(?i)<\\s*(p|div|li|h[1-6]|blockquote)[^>]*>"), "\n")
+            .replace(Regex("<[^>]+>"), " ")
             .replace("&nbsp;", " ")
             .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
             .replace("&amp;", "&")
-            .replace(Regex("\\s+"), " ")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace(Regex("[ \\t\\r]+"), " ")
+            .replace(Regex(" *\\n *"), "\n")
+            .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
 
     private fun httpGet(url: URL): String {

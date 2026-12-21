@@ -1,11 +1,6 @@
 package com.sakinah.app.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import com.sakinah.app.R
 
 /**
@@ -26,6 +21,7 @@ object SakinahIcons {
     @DrawableRes val CalendarDots: Int = R.drawable.ic_lucide_calendar_days
     @DrawableRes val Mosque: Int = R.drawable.ic_lucide_mosque
     @DrawableRes val SunHorizon: Int = R.drawable.ic_lucide_sunrise
+    @DrawableRes val Sunset: Int = R.drawable.ic_lucide_sunset
     @DrawableRes val Sun: Int = R.drawable.ic_lucide_sun
     @DrawableRes val Bed: Int = R.drawable.ic_lucide_bed
     @DrawableRes val Drop: Int = R.drawable.ic_lucide_droplet
@@ -62,7 +58,6 @@ object SakinahIcons {
     @DrawableRes val Play: Int = R.drawable.ic_lucide_play
     @DrawableRes val PlayFill: Int = R.drawable.ic_lucide_play_fill
     @DrawableRes val PauseFill: Int = R.drawable.ic_lucide_pause_fill
-    @DrawableRes val StopFill: Int = R.drawable.ic_lucide_stop_fill
     @DrawableRes val SkipBackFill: Int = R.drawable.ic_lucide_skip_back_fill
     @DrawableRes val SkipForwardFill: Int = R.drawable.ic_lucide_skip_forward_fill
     @DrawableRes val Repeat: Int = R.drawable.ic_lucide_repeat
@@ -73,20 +68,5 @@ object SakinahIcons {
     @DrawableRes val Clock: Int = R.drawable.ic_lucide_clock
     @DrawableRes val Info: Int = R.drawable.ic_lucide_info
     @DrawableRes val Scale: Int = R.drawable.ic_lucide_scale
-    @DrawableRes val Languages: Int = R.drawable.ic_lucide_languages
-}
-
-@Composable
-fun SakinahIcon(
-    @DrawableRes resId: Int,
-    contentDescription: String? = null,
-    tint: Color = Color.White,
-    modifier: Modifier = Modifier
-) {
-    Icon(
-        painter = painterResource(id = resId),
-        contentDescription = contentDescription,
-        tint = tint,
-        modifier = modifier
-    )
+    @DrawableRes val SlidersHorizontal: Int = R.drawable.ic_lucide_sliders_horizontal
 }

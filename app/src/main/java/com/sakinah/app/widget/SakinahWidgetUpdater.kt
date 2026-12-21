@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -243,6 +244,7 @@ object SakinahWidgetUpdater {
         enabled: Boolean = true
     ): ActiveIqamahInfo? {
         if (!enabled) return null
+        val isFriday = schedule.date.dayOfWeek == DayOfWeek.FRIDAY
         val obligatory = listOf(
             PrayerName.FAJR to schedule.fajr,
             PrayerName.DHUHR to schedule.dhuhr,
@@ -251,6 +253,7 @@ object SakinahWidgetUpdater {
             PrayerName.ISHA to schedule.isha
         )
         for ((prayer, adhanTime) in obligatory) {
+            if (isFriday && prayer == PrayerName.DHUHR) continue
             val mins = durations.minutesFor(prayer)
             if (mins <= 0) continue
             val iqamahTime = adhanTime.plusMinutes(mins.toLong())
@@ -301,7 +304,11 @@ object SakinahWidgetUpdater {
             } else {
                 if (isAr) "الصلاة القادمة" else "Next Prayer"
             },
-            prayerName = (iqamah?.prayerName ?: active.nextPrayerName).localizedName(lang),
+            prayerName = if (iqamah != null) {
+                iqamah.prayerName.localizedName(lang, iqamah.adhanTime.dayOfWeek == DayOfWeek.FRIDAY)
+            } else {
+                active.nextPrayerName.localizedName(lang, active.nextPrayerTime.dayOfWeek == DayOfWeek.FRIDAY)
+            },
             prayerTime = if (iqamah != null) {
                 val iqamahClock = SakinahLocalization.formatTime(iqamah.iqamahTime, settings.use24HourFormat, lang, arNums)
                 if (isAr) "الإقامة $iqamahClock" else "Iqamah $iqamahClock"
@@ -364,7 +371,7 @@ object SakinahWidgetUpdater {
         val pillLabel = if (iqamah != null) {
             if (isAr) "الإقامة" else "Iqamah"
         } else {
-            active.nextPrayerName.localizedName(lang)
+            active.nextPrayerName.localizedName(lang, active.nextPrayerTime.dayOfWeek == DayOfWeek.FRIDAY)
         }
         val remainingMs = Duration.between(now, targetTime).toMillis().coerceAtLeast(1_000L)
         val targetBase = SystemClock.elapsedRealtime() + remainingMs
@@ -420,7 +427,7 @@ object SakinahWidgetUpdater {
         val pillLabel = if (iqamah != null) {
             if (isAr) "الإقامة" else "Iqamah"
         } else {
-            active.nextPrayerName.localizedName(lang)
+            active.nextPrayerName.localizedName(lang, active.nextPrayerTime.dayOfWeek == DayOfWeek.FRIDAY)
         }
         val remainingMs = Duration.between(now, targetTime).toMillis().coerceAtLeast(1_000L)
         val targetBase = SystemClock.elapsedRealtime() + remainingMs

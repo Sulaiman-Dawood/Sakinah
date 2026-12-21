@@ -71,6 +71,7 @@ import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
 import com.sakinah.app.ui.theme.SakinahLocalization
 import com.sakinah.app.ui.theme.adaptiveContentWidth
 import kotlinx.coroutines.delay
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
@@ -295,7 +296,6 @@ fun AlarmsPage(
                     DimensionSwitch(
                         checked = settings.persistentNotificationEnabled,
                         onCheckedChange = { enabled ->
-                            if (enabled) onRequestNotificationPermission()
                             onTogglePersistentNotification(enabled)
                         }
                     )
@@ -316,7 +316,7 @@ fun AlarmsPage(
                             else if (rh > 0) "In ${rh}h"
                             else "In ${rm}m"
                         }
-                        val nextName = liveActive.nextPrayerName.localizedName(lang)
+                        val nextName = liveActive.nextPrayerName.localizedName(lang, liveActive.nextPrayerTime.dayOfWeek == DayOfWeek.FRIDAY)
                         val nextTimeStr = SakinahLocalization.formatTime(liveActive.nextPrayerTime, use24h, lang, arNums)
                         val hijriStr = dig(if (isAr) "${liveHijri.day} ${liveHijri.arabicMonthName}" else "${liveHijri.day} ${liveHijri.monthName}")
                         val previewShape = RoundedCornerShape(14.dp)
@@ -432,6 +432,15 @@ fun AlarmsPage(
                 val nm = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
                 nm?.isNotificationPolicyAccessGranted == true
             }
+            var pendingEnableSilentDuringPrayer by remember { mutableStateOf(false) }
+            LaunchedEffect(permissionRefreshTrigger, dndPolicyGranted) {
+                if (pendingEnableSilentDuringPrayer) {
+                    pendingEnableSilentDuringPrayer = false
+                    onUpdateAlarmPreferences { it.copy(silentDuringPrayerEnabled = dndPolicyGranted) }
+                } else if (prefs.silentDuringPrayerEnabled && !dndPolicyGranted) {
+                    onUpdateAlarmPreferences { it.copy(silentDuringPrayerEnabled = false) }
+                }
+            }
             SettingsGroupCard(
                 title = if (isAr) "الصامت أثناء الصلاة" else "Silent During Prayer",
                 footer = if (prefs.silentDuringPrayerEnabled) {
@@ -450,9 +459,22 @@ fun AlarmsPage(
                     } else {
                         "Auto Do Not Disturb during prayer"
                     },
-                    checked = prefs.silentDuringPrayerEnabled,
+                    checked = prefs.silentDuringPrayerEnabled && dndPolicyGranted,
                     onCheckedChange = { enabled ->
-                        onUpdateAlarmPreferences { it.copy(silentDuringPrayerEnabled = enabled) }
+                        if (enabled && !dndPolicyGranted) {
+                            pendingEnableSilentDuringPrayer = true
+                            runCatching {
+                                val intent = android.content.Intent(
+                                    android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
+                                ).apply {
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        } else {
+                            pendingEnableSilentDuringPrayer = false
+                            onUpdateAlarmPreferences { it.copy(silentDuringPrayerEnabled = enabled) }
+                        }
                     }
                 )
 
@@ -961,12 +983,14 @@ private fun NotificationDetailBottomSheet(
                         SheetPreviewRow(
                             label = strings.sheetPreviewNotification,
                             onClick = {
+                                val isFri = schedule.date.dayOfWeek == DayOfWeek.FRIDAY
+                                val pName = prayer.localizedName(lang, isFri)
                                 val msg = if (lang == AppLanguage.ARABIC) {
-                                    "حان الآن موعد صلاة ${prayer.arabicName} · $prayerTimeStr"
+                                    "حان الآن موعد صلاة $pName · $prayerTimeStr"
                                 } else {
-                                    "It is now time for ${prayer.displayName} · $prayerTimeStr"
+                                    "It is now time for $pName · $prayerTimeStr"
                                 }
-                                onPreview(prayer.localizedName(lang), msg, activeSound)
+                                onPreview(pName, msg, activeSound)
                             }
                         )
                     }
@@ -976,12 +1000,14 @@ private fun NotificationDetailBottomSheet(
                         SheetPreviewRow(
                             label = strings.sheetPreviewNotification,
                             onClick = {
+                                val isFri = schedule.date.dayOfWeek == DayOfWeek.FRIDAY
+                                val pName = prayer.localizedName(lang, isFri)
                                 val msg = if (lang == AppLanguage.ARABIC) {
-                                    dig("يتبقى ${cfg.beforeMinutes} دقائق على ${prayer.arabicName} · $prayerTimeStr")
+                                    dig("يتبقى ${cfg.beforeMinutes} دقائق على $pName · $prayerTimeStr")
                                 } else {
-                                    "${cfg.beforeMinutes} minutes until ${prayer.displayName} · $prayerTimeStr"
+                                    "${cfg.beforeMinutes} minutes until $pName · $prayerTimeStr"
                                 }
-                                onPreview(prayer.localizedName(lang), msg)
+                                onPreview(pName, msg)
                             }
                         )
                     }

@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -45,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -308,45 +306,11 @@ private fun AthkarIndexView(
 
         // Frosted monochrome search input
         item(key = "athkar_search") {
-            val searchShape = RoundedCornerShape(DimensionTokens.RadiusUi)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(searchShape)
-                    .background(DimensionTokens.Graphite.copy(alpha = 0.56f))
-                    .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                    contentDescription = null,
-                    tint = DimensionTokens.Ash,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = strings.athkarSearchPlaceholder,
-                            color = DimensionTokens.Slate,
-                            fontSize = 14.sp
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                        textStyle = TextStyle(
-                            color = DimensionTokens.SnowWhite,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+            SakinahSearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchChange,
+                placeholder = strings.athkarSearchPlaceholder
+            )
         }
 
         if (sections.isEmpty()) {

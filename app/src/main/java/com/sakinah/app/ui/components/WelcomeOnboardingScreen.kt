@@ -58,10 +58,12 @@ import androidx.core.content.ContextCompat
 import com.sakinah.app.data.notification.PersistentPrayerService
 import com.sakinah.app.data.quran.MushafFontCache
 import com.sakinah.app.domain.model.AppLanguage
+import com.sakinah.app.domain.model.PrayerLocation
 import com.sakinah.app.domain.model.TafsirBook
 import com.sakinah.app.ui.theme.DimensionTokens
 import com.sakinah.app.ui.theme.InterDisplayFontFamily
 import com.sakinah.app.ui.theme.LocalAdaptiveMetrics
+import com.sakinah.app.ui.theme.SakinahLocalization
 import com.sakinah.app.ui.theme.adaptiveContentWidth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,10 +83,12 @@ import kotlin.math.roundToInt
 @Composable
 fun WelcomeOnboardingScreen(
     language: AppLanguage,
+    selectedLocation: PrayerLocation,
     isRaining: Boolean,
     permissionRefreshTrigger: Int,
     onSelectLanguage: (AppLanguage) -> Unit,
     onRequestLocationPermission: () -> Unit,
+    onOpenManualLocation: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onFinish: () -> Unit
 ) {
@@ -92,6 +96,7 @@ fun WelcomeOnboardingScreen(
     val scope = rememberCoroutineScope()
     val isAr = language == AppLanguage.ARABIC
     var step by remember { mutableIntStateOf(0) }
+    var locationRequested by remember { mutableStateOf(false) }
 
     // Step 2: Recommended offline downloads state
     var mushafDone by remember { mutableStateOf(false) }
@@ -380,7 +385,7 @@ fun WelcomeOnboardingScreen(
                         WelcomeFeatureRow(
                             iconRes = SakinahIcons.BookOpenText,
                             title = if (isAr) "المصحف الشريف والقراء" else "King Fahd Mushaf & Reciters",
-                            subtitle = if (isAr) "قراءة مريحة، تفسير، وتلاوة ٣٠ قارئاً" else "Clean Mushaf pages, Tafsir & 30 reciters"
+                            subtitle = if (isAr) "قراءة مريحة، تفسير، وتلاوة ٣٩ قارئاً" else "Clean Mushaf pages, Tafsir & 39 reciters"
                         )
                         HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
                         WelcomeFeatureRow(
@@ -421,16 +426,53 @@ fun WelcomeOnboardingScreen(
                     }
 
                     SakinahGlassCard(isRaining = isRaining) {
+                        val hasManualLocation = !selectedLocation.isCurrentGps &&
+                            !selectedLocation.name.equals("Set Location", ignoreCase = true) &&
+                            !selectedLocation.name.equals("Current Location", ignoreCase = true) &&
+                            !(selectedLocation.latitude == 0.0 && selectedLocation.longitude == 0.0)
+                        val manualLocationLabel = SakinahLocalization.formatPreciseLocation(
+                            name = selectedLocation.name,
+                            country = selectedLocation.country,
+                            language = language
+                        )
+
                         WelcomePermissionRow(
                             iconRes = SakinahIcons.MapPin,
                             title = if (isAr) "الموقع الجغرافي" else "Location",
-                            subtitle = if (isAr) "مواقيت الصلاة، القبلة والمساجد"
-                            else "Local prayer times, Qibla & mosques",
+                            subtitle = if (!hasLocation && locationRequested) {
+                                if (isAr) "تم رفض GPS — يمكنك اختيار مدينتك يدوياً أدناه"
+                                else "GPS denied — select your city manually below"
+                            } else {
+                                if (isAr) "مواقيت الصلاة، القبلة والمساجد"
+                                else "Local prayer times, Qibla & mosques"
+                            },
                             granted = hasLocation,
                             allowLabel = if (isAr) "سماح" else "Allow",
                             grantedLabel = if (isAr) "مفعّل" else "Allowed",
-                            onClick = onRequestLocationPermission
+                            onClick = {
+                                locationRequested = true
+                                onRequestLocationPermission()
+                            }
                         )
+                        if (!hasLocation) {
+                            HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                            WelcomeManualLocationRow(
+                                title = if (isAr) "تحديد الموقع يدوياً" else "Select Location Manually",
+                                subtitle = if (hasManualLocation) {
+                                    manualLocationLabel
+                                } else {
+                                    if (isAr) "اختر مدينتك بدون الحاجة لـ GPS"
+                                    else "Choose your city without GPS"
+                                },
+                                selected = hasManualLocation,
+                                actionLabel = if (hasManualLocation) {
+                                    if (isAr) "تغيير" else "Change"
+                                } else {
+                                    if (isAr) "اختيار" else "Choose"
+                                },
+                                onClick = onOpenManualLocation
+                            )
+                        }
                         HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
                         WelcomePermissionRow(
                             iconRes = SakinahIcons.Bell,
@@ -766,6 +808,82 @@ private fun WelcomePermissionRow(
             Text(
                 text = if (granted) grantedLabel else allowLabel,
                 color = if (granted) DimensionTokens.SnowWhite else DimensionTokens.Graphite,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun WelcomeManualLocationRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    val badgeShape = RoundedCornerShape(10.dp)
+    val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(badgeShape)
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(1.dp, DimensionTokens.HairlineBorder, badgeShape)
+        ) {
+            Icon(
+                painter = painterResource(id = SakinahIcons.Compass),
+                contentDescription = null,
+                tint = DimensionTokens.SnowWhite,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = DimensionTokens.SnowWhite,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = subtitle,
+                color = if (selected) DimensionTokens.Bone else DimensionTokens.Ash,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .clip(pillShape)
+                .background(Color.White.copy(alpha = if (selected) 0.14f else 0.10f))
+                .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            if (selected) {
+                Icon(
+                    painter = painterResource(id = SakinahIcons.Check),
+                    contentDescription = null,
+                    tint = DimensionTokens.SnowWhite,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Text(
+                text = actionLabel,
+                color = DimensionTokens.SnowWhite,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )

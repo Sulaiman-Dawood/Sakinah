@@ -12,17 +12,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -256,89 +259,6 @@ private fun TafsirBookSelectorCard(
 }
 
 @Composable
-private fun TafsirReaderBookPill(
-    selectedBook: TafsirBook,
-    language: AppLanguage,
-    onSelectBook: (TafsirBook) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .clip(pillShape)
-                .background(DimensionTokens.GlassCardComposite)
-                .border(1.dp, DimensionTokens.HairlineBorder, pillShape)
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 9.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = SakinahIcons.BookOpenText),
-                contentDescription = null,
-                tint = DimensionTokens.SnowWhite,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = selectedBook.localizedName(language),
-                color = DimensionTokens.SnowWhite,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Icon(
-                painter = painterResource(
-                    id = if (expanded) SakinahIcons.CaretUp else SakinahIcons.CaretDown
-                ),
-                contentDescription = null,
-                tint = DimensionTokens.Ash,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-
-        AnimatedVisibility(visible = expanded) {
-            val otherBooks = TafsirBook.entries.filter { it != selectedBook }
-            val menuShape = RoundedCornerShape(16.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(menuShape)
-                    .background(DimensionTokens.GlassCardComposite)
-                    .border(1.dp, DimensionTokens.HairlineBorder, menuShape)
-            ) {
-                otherBooks.forEachIndexed { idx, book ->
-                    if (idx > 0) {
-                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                expanded = false
-                                onSelectBook(book)
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = book.localizedName(language),
-                            color = DimensionTokens.Bone,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun TafsirSurahIndexView(
     corpus: QuranCorpus,
     selectedBook: TafsirBook,
@@ -387,129 +307,83 @@ private fun TafsirSurahIndexView(
         }
 
         item(key = "tafsir_search") {
-            val searchShape = RoundedCornerShape(DimensionTokens.RadiusPill)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(searchShape)
-                    .background(DimensionTokens.GlassCardComposite)
-                    .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                    contentDescription = null,
-                    tint = DimensionTokens.Ash,
-                    modifier = Modifier.size(16.dp)
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = if (isAr) "ابحث عن سورة أو رقمها…" else "Search surah or number…",
-                            color = DimensionTokens.Ash,
-                            fontSize = 14.sp
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = DimensionTokens.SnowWhite,
-                            fontSize = 14.sp
-                        ),
-                        cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (searchQuery.isNotEmpty()) {
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.Close),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable { onSearchChange("") }
-                    )
-                }
-            }
+            SakinahSearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchChange,
+                placeholder = if (isAr) "ابحث عن سورة أو رقمها…" else "Search surah or number…"
+            )
         }
 
-        items(
-            items = filteredSurahs,
-            key = { "tafsir_surah_${it.number}" }
-        ) { surah ->
-            val numShape = RoundedCornerShape(11.dp)
-            val revelationLabel = if (surah.isMeccan) {
-                if (isAr) "مكية" else "Meccan"
-            } else {
-                if (isAr) "مدنية" else "Medinan"
-            }
-            val ayahLabel = if (isAr) {
-                "${dig(surah.ayahCount.toString())} آية"
-            } else {
-                "${surah.ayahCount} ayahs"
-            }
-
+        item(key = "tafsir_surah_list") {
             SakinahGlassCard(
                 isRaining = isRaining,
-                onClick = { onOpenSurah(surah.number) },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                filteredSurahs.forEachIndexed { idx, surah ->
+                    if (idx > 0) {
+                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                    }
+                    val revelationLabel = if (surah.isMeccan) {
+                        if (isAr) "مكية" else "Meccan"
+                    } else {
+                        if (isAr) "مدنية" else "Medinan"
+                    }
+                    val ayahLabel = if (isAr) {
+                        "${dig(surah.ayahCount.toString())} آية"
+                    } else {
+                        "${surah.ayahCount} ayahs"
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(numShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.75.dp, DimensionTokens.HairlineDivider, numShape)
+                            .fillMaxWidth()
+                            .clickable { onOpenSurah(surah.number) }
+                            .padding(vertical = 13.dp)
                     ) {
                         Text(
                             text = dig(surah.number.toString()),
-                            color = DimensionTokens.SnowWhite,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = if (isAr) surah.basicArabicName else surah.englishName,
-                            color = DimensionTokens.SnowWhite,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "$revelationLabel · $ayahLabel",
                             color = DimensionTokens.Ash,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.width(26.dp)
+                        )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (isAr) surah.basicArabicName else surah.englishName,
+                                color = DimensionTokens.SnowWhite,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$revelationLabel · $ayahLabel",
+                                color = DimensionTokens.Ash,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(id = SakinahIcons.CaretRight),
+                            contentDescription = null,
+                            tint = DimensionTokens.Ash,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.CaretRight),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TafsirSurahReaderView(
     surah: QuranSurah,
@@ -526,33 +400,142 @@ private fun TafsirSurahReaderView(
     val isAr = lang == AppLanguage.ARABIC
     val arNums = settings.useArabicNumerals
     fun dig(s: String): String = SakinahLocalization.digits(s, lang, arNums)
+    var showBookPickerSheet by remember { mutableStateOf(false) }
 
-    SettingsSubPageScaffold(
-        title = if (isAr) "سورة ${surah.basicArabicName}" else surah.englishName,
-        subtitle = if (isAr) "${dig(surah.ayahCount.toString())} آية" else "${surah.englishMeaning} · ${surah.ayahCount} ayahs",
-        onBack = onBack,
-        modifier = modifier
-    ) {
-        item(key = "reader_book_pill") {
-            TafsirReaderBookPill(
-                selectedBook = selectedBook,
-                language = lang,
-                onSelectBook = onSelectBook
-            )
+    Box(modifier = modifier.fillMaxSize()) {
+        SettingsSubPageScaffold(
+            title = if (isAr) "سورة ${surah.basicArabicName}" else surah.englishName,
+            subtitle = if (isAr) "${dig(surah.ayahCount.toString())} آية" else "${surah.englishMeaning} · ${surah.ayahCount} ayahs",
+            onBack = onBack,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(
+                items = ayahs,
+                key = { it.key }
+            ) { ayah ->
+                TafsirAyahCard(
+                    ayah = ayah,
+                    repository = repository,
+                    book = selectedBook,
+                    language = lang,
+                    useArabicNumerals = arNums,
+                    isRaining = isRaining
+                )
+            }
+
+            item(key = "reader_bottom_spacer") {
+                Spacer(modifier = Modifier.height(64.dp))
+            }
         }
 
-        items(
-            items = ayahs,
-            key = { "${it.key}_${selectedBook.id}_${lang.name}" }
-        ) { ayah ->
-            TafsirAyahCard(
-                ayah = ayah,
-                repository = repository,
-                book = selectedBook,
-                language = lang,
-                useArabicNumerals = arNums,
-                isRaining = isRaining
+        // Always-accessible floating Tafsir book switcher while scrolled anywhere in the Surah
+        val pillShape = RoundedCornerShape(DimensionTokens.RadiusPill)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
+                .clip(pillShape)
+                .background(Color(0xEB141414))
+                .border(1.dp, DimensionTokens.HairlineStrong, pillShape)
+                .clickable { showBookPickerSheet = true }
+                .padding(horizontal = 18.dp, vertical = 11.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = SakinahIcons.BookOpenText),
+                contentDescription = null,
+                tint = DimensionTokens.SnowWhite,
+                modifier = Modifier.size(16.dp)
             )
+            Text(
+                text = selectedBook.localizedName(lang),
+                color = DimensionTokens.SnowWhite,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                painter = painterResource(id = SakinahIcons.CaretUp),
+                contentDescription = null,
+                tint = DimensionTokens.Ash,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+
+    if (showBookPickerSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showBookPickerSheet = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFF141414),
+            contentColor = DimensionTokens.SnowWhite
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = if (isAr) "اختر كتاب التفسير" else "Select Tafsir Book",
+                    color = DimensionTokens.SnowWhite,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+                TafsirBook.entries.forEachIndexed { idx, book ->
+                    if (idx > 0) {
+                        HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
+                    }
+                    val isSelected = book == selectedBook
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                            .clickable {
+                                showBookPickerSheet = false
+                                onSelectBook(book)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 13.dp)
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = book.localizedName(lang),
+                                color = DimensionTokens.SnowWhite,
+                                fontSize = 15.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                            Text(
+                                text = book.localizedDescription(lang),
+                                color = DimensionTokens.Ash,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                painter = painterResource(id = SakinahIcons.Check),
+                                contentDescription = null,
+                                tint = DimensionTokens.SnowWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -583,58 +566,35 @@ private fun TafsirAyahCard(
         res.onSuccess { tafsirText = it }.onFailure { hasError = true }
     }
 
-    SakinahGlassCard(isRaining = isRaining) {
+    SakinahGlassCard(
+        isRaining = isRaining,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 18.dp)
+    ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val badgeShape = RoundedCornerShape(DimensionTokens.RadiusPill)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(badgeShape)
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(0.75.dp, DimensionTokens.HairlineDivider, badgeShape)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = dig("${ayah.surahNumber}:${ayah.numberInSurah}"),
-                        color = DimensionTokens.SnowWhite,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+            // Subtle Ayah reference label (no heavy pill or repeated book name)
+            Text(
+                text = dig("${ayah.surahNumber}:${ayah.numberInSurah}"),
+                color = DimensionTokens.Ash,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+
+            // Clean unboxed Uthmanic Ayah text
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Text(
-                    text = book.localizedName(language),
-                    color = DimensionTokens.Ash,
-                    fontSize = 11.5.sp
+                    text = QuranTextNormalizer.formatUthmaniAyahForFont(ayah.arabicText, ayah.numberInSurah),
+                    color = DimensionTokens.SnowWhite,
+                    fontFamily = UthmanicHafsFontFamily,
+                    fontSize = 22.sp,
+                    lineHeight = 40.sp,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.045f))
-                    .border(0.75.dp, DimensionTokens.HairlineDivider, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = QuranTextNormalizer.formatUthmaniAyahForFont(ayah.arabicText, ayah.numberInSurah),
-                        color = DimensionTokens.SnowWhite,
-                        fontFamily = UthmanicHafsFontFamily,
-                        fontSize = 21.sp,
-                        lineHeight = 38.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+            HorizontalDivider(thickness = 0.75.dp, color = DimensionTokens.HairlineDivider)
 
             when {
                 loading -> {
@@ -651,7 +611,7 @@ private fun TafsirAyahCard(
                         Text(
                             text = qStrings.quranTafsirLoading,
                             color = DimensionTokens.Ash,
-                            fontSize = 12.5.sp
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -665,7 +625,7 @@ private fun TafsirAyahCard(
                         Text(
                             text = qStrings.quranTafsirOfflineError,
                             color = DimensionTokens.Ash,
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -688,17 +648,12 @@ private fun TafsirAyahCard(
                 }
 
                 else -> {
-                    CompositionLocalProvider(
-                        LocalLayoutDirection provides if (isAr) LayoutDirection.Rtl else LayoutDirection.Ltr
-                    ) {
-                        Text(
-                            text = tafsirText.orEmpty(),
-                            color = DimensionTokens.Bone,
-                            fontSize = if (isAr) 15.5.sp else 14.5.sp,
-                            lineHeight = if (isAr) 28.sp else 23.sp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    TafsirRichText(
+                        text = tafsirText.orEmpty(),
+                        isArabic = isAr,
+                        collapsible = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

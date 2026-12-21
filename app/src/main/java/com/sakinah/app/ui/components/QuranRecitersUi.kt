@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -310,54 +308,11 @@ internal fun QuranRecitersScreen(
 
         // Search input
         item(key = "reciters_search") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, DimensionTokens.HairlineBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 11.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                    contentDescription = null,
-                    tint = DimensionTokens.Ash,
-                    modifier = Modifier.size(16.dp)
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = if (activeTab == 0) strings.quranRecitersSearchHint else strings.quranSearchPlaceholder,
-                            color = DimensionTokens.Ash,
-                            fontSize = 13.5.sp
-                        )
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = DimensionTokens.SnowWhite,
-                            fontFamily = InterFontFamily,
-                            fontSize = 14.sp
-                        ),
-                        cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.Close),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier
-                            .size(15.dp)
-                            .clickable { query = "" }
-                    )
-                }
-            }
+            SakinahSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = if (activeTab == 0) strings.quranRecitersSearchHint else strings.quranSearchPlaceholder
+            )
         }
 
         // Content card: Reciters or Surahs
@@ -594,44 +549,12 @@ internal fun ReciterPickerSheet(
             }
 
             // Search box
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ReciterSheetCard)
-                    .border(1.dp, ReciterSheetBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                    contentDescription = null,
-                    tint = DimensionTokens.Ash,
-                    modifier = Modifier.size(16.dp)
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = strings.quranRecitersSearchHint,
-                            color = DimensionTokens.Ash,
-                            fontSize = 13.5.sp
-                        )
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = DimensionTokens.SnowWhite,
-                            fontFamily = InterFontFamily,
-                            fontSize = 14.sp
-                        ),
-                        cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+            SakinahSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = strings.quranRecitersSearchHint,
+                onDarkSheet = true
+            )
 
             val listShape = RoundedCornerShape(18.dp)
             LazyColumn(

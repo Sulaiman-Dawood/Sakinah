@@ -27,6 +27,7 @@ import com.sakinah.app.domain.model.UserSettings
 import com.sakinah.app.domain.prayer.HijriDateFormatter
 import com.sakinah.app.ui.theme.QuranLocalization
 import com.sakinah.app.ui.theme.SakinahLocalization
+import java.time.DayOfWeek
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -322,6 +323,7 @@ internal object SakinahWidgetCanvasRenderer {
             strokeWidth = 1.1f * s
         }
 
+        val isFriday = schedule.date.dayOfWeek == DayOfWeek.FRIDAY
         orderedSlots.forEachIndexed { index, (prayer, time) ->
             val colLeft = padX + index * (colWidth + colGap)
             val colCenterX = colLeft + colWidth * 0.5f
@@ -340,7 +342,7 @@ internal object SakinahWidgetCanvasRenderer {
 
             val contentTop = pillTop + (pillH - (lblH + innerGap + timeH)) * 0.5f
             val maxColTextW = (colWidth - 4f * s).coerceAtLeast(14f)
-            val labelText = fitText(prayer.localizedName(lang), lblPaint, maxColTextW)
+            val labelText = fitText(prayer.localizedCompactName(lang, isFriday), lblPaint, maxColTextW)
             val timeText = SakinahLocalization.digits(time.format(formatter), lang, arNums)
 
             canvas.drawText(labelText, colCenterX, baselineForTop(lblPaint, contentTop), lblPaint)
@@ -440,6 +442,7 @@ internal object SakinahWidgetCanvasRenderer {
         val pStartX = if (isAr) primaryRight - rowPadX else primaryLeft + rowPadX
         val pEndX = if (isAr) primaryLeft + rowPadX else primaryRight - rowPadX
 
+        val isFriday = schedule.date.dayOfWeek == DayOfWeek.FRIDAY
         primarySlots.forEachIndexed { idx, (prayer, time) ->
             val rTop = bodyTop + idx * rowH
             val rCenterY = rTop + rowH * 0.5f
@@ -466,7 +469,7 @@ internal object SakinahWidgetCanvasRenderer {
             val timeW = pTimePaint.measureText(timeStr)
             val nameMaxW = (colW - rowPadX * 2f - timeW - 6f * s).coerceAtLeast(24f)
 
-            canvas.drawText(fitText(prayer.localizedName(lang), pNamePaint, nameMaxW), pStartX, baselineForCenterY(pNamePaint, rCenterY), pNamePaint)
+            canvas.drawText(fitText(prayer.localizedName(lang, isFriday), pNamePaint, nameMaxW), pStartX, baselineForCenterY(pNamePaint, rCenterY), pNamePaint)
             canvas.drawText(timeStr, pEndX, baselineForCenterY(pTimePaint, rCenterY), pTimePaint)
         }
 

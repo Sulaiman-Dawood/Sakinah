@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
 import java.time.ZonedDateTime
 import com.sakinah.app.domain.model.ActivePrayerInfo
 import com.sakinah.app.domain.model.AppLanguage
@@ -46,7 +47,7 @@ fun prayerIcon(prayer: PrayerName): Int = when (prayer) {
     PrayerName.SUNRISE -> SakinahIcons.SunHorizon
     PrayerName.DHUHR -> SakinahIcons.Sun
     PrayerName.ASR -> SakinahIcons.Sun
-    PrayerName.MAGHRIB -> SakinahIcons.SunHorizon
+    PrayerName.MAGHRIB -> SakinahIcons.Sunset
     PrayerName.ISHA -> SakinahIcons.MoonStars
 }
 
@@ -79,6 +80,7 @@ fun PrayerScheduleCard(
 ) {
     val strings = SakinahLocalization.strings(language)
     val isAr = language == AppLanguage.ARABIC
+    val isFridaySchedule = schedule.date.dayOfWeek == DayOfWeek.FRIDAY
     val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
     val cardInnerPadding = when (compactLevel) {
         2 -> androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -168,7 +170,7 @@ fun PrayerScheduleCard(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = entry.name.localizedName(language),
+                                        text = entry.name.localizedName(language, isFridaySchedule),
                                         color = when {
                                             isNext -> DimensionTokens.SnowWhite
                                             isPassed -> DimensionTokens.Bone.copy(alpha = 0.44f)
@@ -340,7 +342,7 @@ fun PrayerScheduleCard(
                         ) {
                             Icon(
                                 painter = painterResource(id = prayerIcon(entry.name)),
-                                contentDescription = entry.name.localizedName(language),
+                                contentDescription = entry.name.localizedName(language, isFridaySchedule),
                                 tint = when {
                                     isNext -> DimensionTokens.InkBlack
                                     isPassed -> DimensionTokens.Bone.copy(alpha = 0.40f)
@@ -354,7 +356,7 @@ fun PrayerScheduleCard(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = entry.name.localizedName(language),
+                                text = entry.name.localizedName(language, isFridaySchedule),
                                 color = when {
                                     isNext -> DimensionTokens.SnowWhite
                                     isPassed -> DimensionTokens.Bone.copy(alpha = 0.44f)
@@ -417,7 +419,7 @@ fun PrayerScheduleCard(
                                     painter = painterResource(
                                         id = if (alertOn) SakinahIcons.Bell else SakinahIcons.BellSlash
                                     ),
-                                    contentDescription = entry.name.localizedName(language),
+                                    contentDescription = entry.name.localizedName(language, isFridaySchedule),
                                     tint = when {
                                         isPassed -> DimensionTokens.Bone.copy(alpha = 0.38f)
                                         alertOn -> DimensionTokens.SnowWhite
@@ -529,50 +531,6 @@ private fun DayHeaderTab(
                 .height(2.dp)
                 .clip(RoundedCornerShape(DimensionTokens.RadiusPill))
                 .background(if (selected) DimensionTokens.SnowWhite else Color.Transparent)
-        )
-    }
-}
-
-@Composable
-private fun SupererogatoryRow(
-    title: String,
-    subtitle: String?,
-    timeText: String
-) {
-    val tnumStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 54.dp)
-            .padding(horizontal = 12.dp, vertical = 12.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = title,
-                color = DimensionTokens.Bone.copy(alpha = 0.66f),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
-            if (subtitle != null) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "· $subtitle",
-                    color = DimensionTokens.Bone.copy(alpha = 0.44f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal
-                )
-            }
-        }
-        Text(
-            text = timeText,
-            color = DimensionTokens.Bone.copy(alpha = 0.66f),
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Normal,
-            style = tnumStyle
         )
     }
 }

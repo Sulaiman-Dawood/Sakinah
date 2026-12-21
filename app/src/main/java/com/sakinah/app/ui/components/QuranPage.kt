@@ -779,59 +779,12 @@ private fun QuranHomeScreen(
 
         // Inline frosted monochrome search bar matching Athkar
         item(key = "quran_home_search_bar") {
-            val searchShape = RoundedCornerShape(DimensionTokens.RadiusUi)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp)
-                    .clip(searchShape)
-                    .background(DimensionTokens.Graphite.copy(alpha = 0.56f))
-                    .border(1.dp, DimensionTokens.HairlineBorder, searchShape)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = SakinahIcons.MagnifyingGlass),
-                    contentDescription = null,
-                    tint = DimensionTokens.Ash,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = strings.quranSearchPlaceholder,
-                            color = DimensionTokens.Slate,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                        textStyle = TextStyle(
-                            color = DimensionTokens.SnowWhite,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (searchQuery.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.Close),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier
-                            .size(17.dp)
-                            .clickable { searchQuery = "" }
-                    )
-                }
-            }
+            SakinahSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = strings.quranSearchPlaceholder,
+                modifier = Modifier.padding(top = 16.dp)
+            )
         }
 
         if (isSearching) {
@@ -4575,26 +4528,21 @@ private fun MushafTafsirSheet(
                 }
             }
 
-            // Framed Quran Ayah card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.045f))
-                    .border(0.75.dp, SheetBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = QuranTextNormalizer.formatUthmaniAyahForFont(ayah.arabicText, ayah.numberInSurah),
-                        color = DimensionTokens.SnowWhite,
-                        fontFamily = UthmanicHafsFontFamily,
-                        fontSize = 21.sp,
-                        lineHeight = 38.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+            // Clean unboxed Quran Ayah text
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Text(
+                    text = QuranTextNormalizer.formatUthmaniAyahForFont(ayah.arabicText, ayah.numberInSurah),
+                    color = DimensionTokens.SnowWhite,
+                    fontFamily = UthmanicHafsFontFamily,
+                    fontSize = 22.sp,
+                    lineHeight = 40.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                )
             }
+
+            HorizontalDivider(thickness = 0.75.dp, color = SheetDivider)
 
             when {
                 loading -> {
@@ -4631,19 +4579,13 @@ private fun MushafTafsirSheet(
                 }
 
                 else -> {
-                    CompositionLocalProvider(
-                        LocalLayoutDirection provides if (isAr) LayoutDirection.Rtl else LayoutDirection.Ltr
-                    ) {
-                        Text(
-                            text = tafsirText.orEmpty(),
-                            color = DimensionTokens.Bone,
-                            fontSize = if (isAr) 15.5.sp else 14.5.sp,
-                            lineHeight = if (isAr) 29.sp else 24.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 2.dp)
-                        )
-                    }
+                    TafsirRichText(
+                        text = tafsirText.orEmpty(),
+                        isArabic = isAr,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
+                    )
                 }
             }
 
@@ -4692,48 +4634,12 @@ private fun QuranSearchSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 6.dp)
         ) {
-            val fieldShape = RoundedCornerShape(14.dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(fieldShape)
-                    .background(Color(0xFF101010))
-                    .border(1.dp, SheetBorder, fieldShape)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Icon(painter = painterResource(id = SakinahIcons.MagnifyingGlass), contentDescription = null, tint = DimensionTokens.Ash, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = strings.quranSearchPlaceholder,
-                            color = DimensionTokens.Ash.copy(alpha = 0.7f),
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = DimensionTokens.SnowWhite, fontSize = 14.sp),
-                        cursorBrush = SolidColor(DimensionTokens.SnowWhite),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        painter = painterResource(id = SakinahIcons.Close),
-                        contentDescription = null,
-                        tint = DimensionTokens.Ash,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { query = "" }
-                    )
-                }
-            }
+            SakinahSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = strings.quranSearchPlaceholder,
+                onDarkSheet = true
+            )
 
             LazyColumn(
                 modifier = Modifier
