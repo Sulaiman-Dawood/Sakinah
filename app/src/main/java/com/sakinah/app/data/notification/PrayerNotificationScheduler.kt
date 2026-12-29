@@ -1,5 +1,6 @@
 package com.sakinah.app.data.notification
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,10 +8,12 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.sakinah.app.MainActivity
 import com.sakinah.app.R
 import com.sakinah.app.data.audio.AthanAudioPreviewPlayer
@@ -73,13 +76,20 @@ object PrayerNotificationScheduler {
     private const val ID_MORNING_ATHKAR = 4207
     private const val ID_EVENING_ATHKAR = 4208
     private const val ID_SLEEP_ATHKAR = 4209
-    private const val ID_SALAWAT = 4210
+    internal const val ID_SALAWAT = 4210
     private const val ID_WITR = 4211
     private const val ID_FRIDAY_LAST_HOUR = 4212
     private const val ID_MON_THU_FASTING = 4213
     private const val ID_WHITE_DAYS_FASTING = 4214
-    private const val ID_BASE_SHORT_ATHKAR = 4300
-    private const val MAX_SHORT_ATHKAR_SLOTS = 10
+    internal const val ID_BASE_SHORT_ATHKAR = 4300
+    internal const val MAX_SHORT_ATHKAR_SLOTS = 10
+
+    internal const val NOTIF_ID_PREVIEW = 5099
+    internal const val NOTIF_ID_PRAYER = 5100
+    internal const val NOTIF_ID_REMINDER = 5200
+    internal const val TIMEOUT_SHORT_REMINDER_MS = 3L * 60L * 1000L
+    internal const val TIMEOUT_DEFAULT_MS = 30L * 60L * 1000L
+    internal const val TIMEOUT_PREVIEW_MS = 15_000L
 
     private const val RANDOM_WINDOW_START_MINUTES = 8 * 60 // 8:00 AM
     private const val RANDOM_WINDOW_SPAN_MINUTES = 14 * 60 // 8:00 AM to 10:00 PM
@@ -888,6 +898,79 @@ object PrayerNotificationScheduler {
         }
     }
 
+    /**
+     * Maps any scheduled alarm ID to a shared notification slot so alerts never stack above each other:
+     * - Prayer alerts (4000..4099) share NOTIF_ID_PRAYER (newer prayers replace older unremoved ones).
+     * - All other reminders (Salawat, Short Athkar, Athkar, Quran, Worship, Fasting) share NOTIF_ID_REMINDER
+     *   so an unremoved reminder is cleanly replaced by the next one instead of stacking.
+     */
+    internal fun notificationIdForAlarm(alarmId: Int): Int =
+        if (alarmId in 4000..4099) NOTIF_ID_PRAYER else NOTIF_ID_REMINDER
+
+    /**
+     * Auto-dismiss duration for scheduled notifications:
+     * - Salawat on the Prophet ﷺ and Short Athkar disappear quickly (3 minutes).
+     * - Other prayer and reminder notifications auto-dismiss after 30 minutes.
+     */
+    internal fun timeoutMillisForAlarm(alarmId: Int): Long {
+        val isShortAutoDismiss = alarmId == ID_SALAWAT ||
+            alarmId in ID_BASE_SHORT_ATHKAR until (ID_BASE_SHORT_ATHKAR + MAX_SHORT_ATHKAR_SLOTS)
+        return if (isShortAutoDismiss) TIMEOUT_SHORT_REMINDER_MS else TIMEOUT_DEFAULT_MS
+    }
+
+    /**
+     * Posts a real Android system notification for the "Preview Notification" test buttons in settings.
+     * Returns false if Android 13+ POST_NOTIFICATIONS permission has not been granted yet.
+     */
+    fun postPreviewNotification(
+        context: Context,
+        title: String,
+        body: String,
+        sound: PrayerAlertSound = PrayerAlertSound.SYSTEM_DEFAULT
+    ): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+
+        ensureNotificationChannels(context)
+        val isSilent = sound == PrayerAlertSound.SILENT
+        val channelId = when (sound) {
+            PrayerAlertSound.SILENT -> CHANNEL_SILENT
+            PrayerAlertSound.SYSTEM_DEFAULT -> CHANNEL_AUDIBLE
+            else -> ensureChannelForPrayerSound(context, sound)
+        }
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            NOTIF_ID_PREVIEW,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(if (isSilent) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setTimeoutAfter(TIMEOUT_PREVIEW_MS)
+            .setContentIntent(contentIntent)
+            .build()
+
+        return runCatching {
+            manager.notify(NOTIF_ID_PREVIEW, notification)
+            true
+        }.getOrDefault(false)
+    }
+
     private fun createDndPendingIntent(
         context: Context,
         alarmId: Int,
@@ -986,15 +1069,13 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                         .setPriority(if (silent) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
                         .setAutoCancel(true)
-                        .setTimeoutAfter(30L * 60L * 1000L) // Auto-dismiss after 30 minutes so alerts never stack
+                        .setTimeoutAfter(PrayerNotificationScheduler.timeoutMillisForAlarm(alarmId))
                         .setContentIntent(contentIntent)
                         .build()
 
                     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                     if (manager != null) {
-                        // Use a single shared slot for prayer alerts (4000..4099) so newer prayers replace older ones
-                        val isPrayerSlot = alarmId in 4000..4099
-                        val notificationId = if (isPrayerSlot) 5100 else (alarmId + 1000)
+                        val notificationId = PrayerNotificationScheduler.notificationIdForAlarm(alarmId)
                         runCatching { manager.notify(notificationId, notification) }
                     }
                 }

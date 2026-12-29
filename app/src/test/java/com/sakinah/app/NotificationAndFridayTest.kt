@@ -161,4 +161,70 @@ class NotificationAndFridayTest {
         val rich = com.sakinah.app.ui.components.TafsirTextFormatter.buildRichAnnotatedString(longArabic)
         assertTrue("Rich text should contain multiple styled spans", rich.spanStyles.size >= 4)
     }
+
+    @Test
+    fun notifications_doNotStackAndShortRemindersAutoDismissQuickly() {
+        // Prayer alerts (at-time and before) share one slot
+        assertEquals(PrayerNotificationScheduler.NOTIF_ID_PRAYER, PrayerNotificationScheduler.notificationIdForAlarm(4000))
+        assertEquals(PrayerNotificationScheduler.NOTIF_ID_PRAYER, PrayerNotificationScheduler.notificationIdForAlarm(4004))
+        assertEquals(PrayerNotificationScheduler.NOTIF_ID_PRAYER, PrayerNotificationScheduler.notificationIdForAlarm(4052))
+
+        // All non-prayer reminders (Salawat, Short Athkar slots, Khatmah, Athkar, etc.) share one slot so they never stack
+        val salawatId = PrayerNotificationScheduler.notificationIdForAlarm(PrayerNotificationScheduler.ID_SALAWAT)
+        val short0Id = PrayerNotificationScheduler.notificationIdForAlarm(PrayerNotificationScheduler.ID_BASE_SHORT_ATHKAR)
+        val short5Id = PrayerNotificationScheduler.notificationIdForAlarm(PrayerNotificationScheduler.ID_BASE_SHORT_ATHKAR + 5)
+        val khatmahId = PrayerNotificationScheduler.notificationIdForAlarm(PrayerNotificationScheduler.ID_KHATMAH_DAILY)
+        assertEquals(PrayerNotificationScheduler.NOTIF_ID_REMINDER, salawatId)
+        assertEquals(PrayerNotificationScheduler.NOTIF_ID_REMINDER, short0Id)
+        assertEquals(PrayerNotificationScheduler.NOTIF_ID_REMINDER, short5Id)
+        assertEquals(PrayerNotificationScheduler.NOTIF_ID_REMINDER, khatmahId)
+
+        // Salawat and Short Athkar auto-dismiss after a short time (3 minutes)
+        assertEquals(
+            PrayerNotificationScheduler.TIMEOUT_SHORT_REMINDER_MS,
+            PrayerNotificationScheduler.timeoutMillisForAlarm(PrayerNotificationScheduler.ID_SALAWAT)
+        )
+        for (slot in 0 until PrayerNotificationScheduler.MAX_SHORT_ATHKAR_SLOTS) {
+            assertEquals(
+                PrayerNotificationScheduler.TIMEOUT_SHORT_REMINDER_MS,
+                PrayerNotificationScheduler.timeoutMillisForAlarm(PrayerNotificationScheduler.ID_BASE_SHORT_ATHKAR + slot)
+            )
+        }
+        // Regular prayer and Khatmah alerts use the standard 30-minute timeout
+        assertEquals(
+            PrayerNotificationScheduler.TIMEOUT_DEFAULT_MS,
+            PrayerNotificationScheduler.timeoutMillisForAlarm(4000)
+        )
+        assertEquals(
+            PrayerNotificationScheduler.TIMEOUT_DEFAULT_MS,
+            PrayerNotificationScheduler.timeoutMillisForAlarm(PrayerNotificationScheduler.ID_KHATMAH_DAILY)
+        )
+    }
+
+    @Test
+    fun offlineCityDatabase_resolvesNearestAndSearchesInBothLanguages() {
+        val nearCairoEn = com.sakinah.app.data.location.OfflineCityDatabase
+            .findNearest(30.05, 31.24, AppLanguage.ENGLISH)
+        assertNotNull(nearCairoEn)
+        assertEquals("Cairo", nearCairoEn?.first)
+        assertEquals("Egypt", nearCairoEn?.second)
+
+        val nearCairoAr = com.sakinah.app.data.location.OfflineCityDatabase
+            .findNearest(30.05, 31.24, AppLanguage.ARABIC)
+        assertNotNull(nearCairoAr)
+        assertEquals("القاهرة", nearCairoAr?.first)
+        assertEquals("مصر", nearCairoAr?.second)
+
+        // Middle of Pacific Ocean -> null
+        assertNull(
+            com.sakinah.app.data.location.OfflineCityDatabase.findNearest(0.0, -160.0, AppLanguage.ENGLISH)
+        )
+
+        // Offline search in English & Arabic
+        val searchEn = com.sakinah.app.data.location.OfflineCityDatabase.search("Riyadh", AppLanguage.ENGLISH)
+        assertTrue(searchEn.any { it.name == "Riyadh" && it.zoneId == "Asia/Riyadh" })
+
+        val searchAr = com.sakinah.app.data.location.OfflineCityDatabase.search("الرياض", AppLanguage.ARABIC)
+        assertTrue(searchAr.any { it.name == "الرياض" && it.zoneId == "Asia/Riyadh" })
+    }
 }

@@ -160,9 +160,17 @@ fun AlarmsPage(
 
     fun triggerPreview(title: String, body: String, sound: PrayerAlertSound? = PrayerAlertSound.SYSTEM_DEFAULT) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        previewBanner = PreviewNotificationBanner(title, body)
-        if (sound != null) {
-            AthanAudioPreviewPlayer.playPrayerSoundPreview(context, sound)
+        if (sound == null) {
+            // Non-notification confirmation toast (e.g. "Applied to all prayers")
+            previewBanner = PreviewNotificationBanner(title, body)
+        } else {
+            // Send a real Android system notification instead of an in-app pop-up
+            AthanAudioPreviewPlayer.stop()
+            val posted = com.sakinah.app.data.notification.PrayerNotificationScheduler
+                .postPreviewNotification(context, title, body, sound)
+            if (!posted) {
+                onRequestNotificationPermission()
+            }
         }
     }
 
@@ -1899,17 +1907,9 @@ fun KhatmahReminderModalSheet(
     val lang = settings.language
     val strings = AlarmLocalization.strings(lang)
     val context = LocalContext.current
-    var previewBanner by remember { mutableStateOf<PreviewNotificationBanner?>(null) }
 
     DisposableEffect(Unit) {
         onDispose { AthanAudioPreviewPlayer.stop() }
-    }
-
-    LaunchedEffect(previewBanner) {
-        if (previewBanner != null) {
-            delay(3200)
-            previewBanner = null
-        }
     }
 
     NotificationDetailBottomSheet(
@@ -1927,54 +1927,16 @@ fun KhatmahReminderModalSheet(
         onEnsureMasterOn = onEnsureMasterOn,
         onUpdatePrefs = onUpdatePrefs,
         onPreviewWithSound = { title, body, sound ->
-            previewBanner = PreviewNotificationBanner(title, body)
-            if (sound != null) {
-                AthanAudioPreviewPlayer.playPrayerSoundPreview(context, sound)
-            }
+            AthanAudioPreviewPlayer.stop()
+            com.sakinah.app.data.notification.PrayerNotificationScheduler
+                .postPreviewNotification(
+                    context = context,
+                    title = title,
+                    body = body,
+                    sound = sound ?: PrayerAlertSound.SYSTEM_DEFAULT
+                )
         }
     )
-
-    previewBanner?.let { banner ->
-        Dialog(onDismissRequest = {
-            AthanAudioPreviewPlayer.stop()
-            previewBanner = null
-        }) {
-            val shape = RoundedCornerShape(18.dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(Color(0xF21A1A1A))
-                    .border(1.dp, DimensionTokens.HairlineStrong, shape)
-                    .clickable {
-                        AthanAudioPreviewPlayer.stop()
-                        previewBanner = null
-                    }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                AlarmIconBadge(SakinahIcons.Bell, active = true)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = banner.title,
-                        color = DimensionTokens.SnowWhite,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = banner.body,
-                        color = DimensionTokens.Bone,
-                        fontSize = 12.5.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

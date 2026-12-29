@@ -403,7 +403,11 @@ class SakinahViewModel(application: Application) : AndroidViewModel(application)
         }
         searchJob = viewModelScope.launch {
             isSearchingCities.value = true
-            searchResults.value = SkyConditionService.searchCities(query, settingsFlow.value.language)
+            val lang = settingsFlow.value.language
+            val online = SkyConditionService.searchCities(query, lang)
+            searchResults.value = online.ifEmpty {
+                com.sakinah.app.data.location.OfflineCityDatabase.search(query, lang)
+            }
             isSearchingCities.value = false
         }
     }
